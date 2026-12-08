@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="OpenRCSP Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#19191f"/>
+      <stop offset="55%" stop-color="#1f1f27"/>
+      <stop offset="100%" stop-color="#24242e"/>
+    </linearGradient>
+
+    <radialGradient id="blueGlow" cx="76%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#3584e4" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#3584e4" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#3584e4" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="leftGlow" cx="18%" cy="30%" r="40%">
+      <stop offset="0%" stop-color="#62a0ea" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#62a0ea" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="accentStroke" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3584e4"/>
+      <stop offset="50%" stop-color="#62a0ea"/>
+      <stop offset="100%" stop-color="#99c1f1"/>
+    </linearGradient>
+
+    <linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3584e4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#3584e4" stop-opacity="0.02"/>
+    </linearGradient>
+
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#262630"/>
+      <stop offset="100%" stop-color="#1c1c24"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base background -->
+  <rect width="1280" height="360" rx="22" fill="url(#bgGrad)"/>
+  <rect width="1280" height="360" rx="22" fill="url(#blueGlow)"/>
+  <rect width="1280" height="360" rx="22" fill="url(#leftGlow)"/>
+
+  <!-- Subtle background dot grid -->
+  <g fill="#ffffff" fill-opacity="0.035">
+    <circle cx="60" cy="48" r="1.2"/><circle cx="100" cy="48" r="1.2"/><circle cx="140" cy="48" r="1.2"/>
+    <circle cx="60" cy="88" r="1.2"/><circle cx="100" cy="88" r="1.2"/><circle cx="140" cy="88" r="1.2"/>
+    <circle cx="60" cy="312" r="1.2"/><circle cx="100" cy="312" r="1.2"/><circle cx="140" cy="312" r="1.2"/>
+  </g>
+
+  <!-- Outer hairline border -->
+  <rect x="1" y="1" width="1278" height="358" rx="21" fill="none" stroke="#ffffff" stroke-opacity="0.09"/>
+
+  <!-- Left column: Emblem + Title + Subtitle + Feature chips -->
+  <g transform="translate(64, 58)">
+    <!-- Eyebrow pill -->
+    <rect x="0" y="0" width="184" height="26" rx="13" fill="#3584e4" fill-opacity="0.16" stroke="#62a0ea" stroke-opacity="0.38"/>
+    <circle cx="15" cy="13" r="4" fill="#62a0ea"/>
+    <text x="27" y="17" font-family="Inter, Cantarell, 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#99c1f1" letter-spacing="1.1">OPEN SOURCE · LINUX</text>
+
+    <!-- Custom Emblem (Earbud + ANC wave rings) -->
+    <g transform="translate(0, 48)">
+      <rect x="0" y="0" width="64" height="64" rx="16" fill="#252531" stroke="#ffffff" stroke-opacity="0.12"/>
+      <!-- ANC concentric arcs -->
+      <path d="M 42 20 A 14 14 0 0 1 42 44" fill="none" stroke="#62a0ea" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.55"/>
+      <path d="M 47 15 A 20 20 0 0 1 47 49" fill="none" stroke="#3584e4" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.35"/>
+      <!-- Stylized earbud silhouette -->
+      <circle cx="26" cy="27" r="10.5" fill="#62a0ea"/>
+      <circle cx="23" cy="27" r="4.5" fill="#19191f"/>
+      <rect x="24" y="34" width="6.5" height="17" rx="3.2" fill="#99c1f1"/>
+    </g>
+
+    <!-- Brand wordmark -->
+    <text x="82" y="100" font-family="Inter, Cantarell, 'Segoe UI', system-ui, sans-serif" font-size="60" font-weight="800" fill="#ffffff" letter-spacing="-1.6">OpenRCSP</text>
+
+    <!-- Tagline -->
+    <text x="2" y="146" font-family="Inter, Cantarell, 'Segoe UI', system-ui, sans-serif" font-size="20.5" font-weight="500" fill="#deddda">Native Linux ANC, Transparency &amp; 10-Band Hardware EQ</text>
+    <text x="2" y="175" font-family="Inter, Cantarell, 'Segoe UI', system-ui, sans-serif" font-size="18.5" font-weight="400" fill="#9a9996">for JieLi RCSP Bluetooth earbuds — zero dropped A2DP audio</text>
+
+    <!-- Spec chips -->
+    <g transform="translate(0, 206)" font-family="Inter, Cantarell, 'Segoe UI', system-ui, sans-serif" font-size="12.5" font-weight="600">
+      <rect x="0" y="0" width="144" height="30" rx="8" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>
+      <text x="72" y="19.5" text-anchor="middle" fill="#deddda">BTPROTO_RFCOMM</text>
+
+      <rect x="156" y="0" width="136" height="30" rx="8" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>
+      <text x="224" y="19.5" text-anchor="middle" fill="#deddda">10-Band Biquad</text>
+
+      <rect x="304" y="0" width="122" height="30" rx="8" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>
+      <text x="365" y="19.5" text-anchor="middle" fill="#deddda">GNOME 45–49</text>
+
+      <rect x="438" y="0" width="138" height="30" rx="8" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>
+      <text x="507" y="19.5" text-anchor="middle" fill="#deddda">GTK4 / Libadwaita</text>
+    </g>
+  </g>
+
+  <!-- Right column: Floating Libadwaita mini-UI card -->
+  <g transform="translate(716, 40)">
+    <!-- Soft shadow -->
+    <rect x="6" y="10" width="500" height="280" rx="18" fill="#000000" fill-opacity="0.35"/>
+    <!-- Card body -->
+    <rect x="0" y="0" width="500" height="280" rx="18" fill="url(#cardGrad)" stroke="#ffffff" stroke-opacity="0.12"/>
+
+    <!-- Card header bar -->
+    <g transform="translate(20, 18)">
+      <circle cx="8" cy="10" r="4.5" fill="#3584e4"/>
+      <text x="22" y="14.5" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#ffffff">Noise Control &amp; Hardware EQ</text>
+      <!-- Battery pill -->
+      <rect x="394" y="-1" width="66" height="22" rx="11" fill="#3584e4" fill-opacity="0.20" stroke="#62a0ea" stroke-opacity="0.4"/>
+      <text x="427" y="14" text-anchor="middle" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#99c1f1">88% ⚡</text>
+    </g>
+
+    <!-- Noise control segmented pill + strength bar -->
+    <g transform="translate(20, 54)">
+      <rect x="0" y="0" width="234" height="32" rx="9" fill="#15151b" stroke="#ffffff" stroke-opacity="0.08"/>
+      <text x="36" y="20.5" text-anchor="middle" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="12" font-weight="600" fill="#9a9996">Off</text>
+      <rect x="68" y="3" width="76" height="26" rx="7" fill="#3584e4"/>
+      <text x="106" y="20.5" text-anchor="middle" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="12" font-weight="700" fill="#ffffff">ANC</text>
+      <text x="190" y="20.5" text-anchor="middle" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="12" font-weight="600" fill="#9a9996">Transp.</text>
+
+      <!-- Strength slider -->
+      <rect x="252" y="13" width="164" height="5" rx="2.5" fill="#ffffff" fill-opacity="0.14"/>
+      <rect x="252" y="13" width="112" height="5" rx="2.5" fill="url(#accentStroke)"/>
+      <circle cx="364" cy="15.5" r="7.5" fill="#ffffff"/>
+      <text x="460" y="19.5" text-anchor="end" font-family="Inter, Cantarell, system-ui, sans-serif" font-size="12" font-weight="700" fill="#deddda">68%</text>
+    </g>
+
+    <!-- EQ Curve Panel -->
+    <g transform="translate(20, 102)">
+      <rect x="0" y="0" width="460" height="156" rx="12" fill="#15151b" stroke="#ffffff" stroke-opacity="0.08"/>
+
+      <!-- Horizontal guides -->
+      <line x1="16" y1="38" x2="444" y2="38" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+      <line x1="16" y1="76" x2="444" y2="76" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+      <line x1="16" y1="114" x2="444" y2="114" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+
+      <!-- 10 vertical slider tracks -->
+      <g stroke="#ffffff" stroke-opacity="0.10" stroke-width="3" stroke-linecap="round">
+        <line x1="40"  y1="22" x2="40"  y2="124"/>
+        <line x1="82"  y1="22" x2="82"  y2="124"/>
+        <line x1="124" y1="22" x2="124" y2="124"/>
+        <line x1="166" y1="22" x2="166" y2="124"/>
+        <line x1="208" y1="22" x2="208" y2="124"/>
+        <line x1="250" y1="22" x2="250" y2="124"/>
+        <line x1="292" y1="22" x2="292" y2="124"/>
+        <line x1="334" y1="22" x2="334" y2="124"/>
+        <line x1="376" y1="22" x2="376" y2="124"/>
+        <line x1="418" y1="22" x2="418" y2="124"/>
+      </g>
+
+      <!-- Curve fill + stroke -->
+      <path d="M 40 92 C 60 92, 65 56, 82 56 C 102 56, 106 68, 124 68 C 144 68, 148 96, 166 96 C 186 96, 190 78, 208 78 C 228 78, 232 62, 250 62 C 270 62, 274 72, 292 72 C 312 72, 316 48, 334 48 C 354 48, 358 42, 376 42 C 396 42, 400 58, 418 58 L 418 76 L 40 76 Z" fill="url(#curveFill)"/>
+      <path d="M 40 92 C 60 92, 65 56, 82 56 C 102 56, 106 68, 124 68 C 144 68, 148 96, 166 96 C 186 96, 190 78, 208 78 C 228 78, 232 62, 250 62 C 270 62, 274 72, 292 72 C 312 72, 316 48, 334 48 C 354 48, 358 42, 376 42 C 396 42, 400 58, 418 58" fill="none" stroke="url(#accentStroke)" stroke-width="2.8" stroke-linecap="round"/>
+
+      <!-- Glowing band handles -->
+      <g fill="#ffffff" stroke="#3584e4" stroke-width="2.5">
+        <circle cx="40"  cy="92" r="4.5"/>
+        <circle cx="82"  cy="56" r="4.5"/>
+        <circle cx="124" cy="68" r="4.5"/>
+        <circle cx="166" cy="96" r="4.5"/>
+        <circle cx="208" cy="78" r="4.5"/>
+        <circle cx="250" cy="62" r="4.5"/>
+        <circle cx="292" cy="72" r="4.5"/>
+        <circle cx="334" cy="48" r="4.5"/>
+        <circle cx="376" cy="42" r="4.5"/>
+        <circle cx="418" cy="58" r="4.5"/>
+      </g>
+
+      <!-- Frequency axis labels -->
+      <g font-family="Inter, Cantarell, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#77767b" text-anchor="middle">
+        <text x="40"  y="144">31</text>
+        <text x="124" y="144">125</text>
+        <text x="208" y="144">500</text>
+        <text x="292" y="144">2k</text>
+        <text x="376" y="144">8k</text>
+        <text x="418" y="144">16k</text>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,35 @@
+app-id: io.github.jonybepary.OpenRCSP
+runtime: org.gnome.Platform
+runtime-version: "48"
+sdk: org.gnome.Sdk
+command: openrcsp-gui
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --allow=bluetooth
+  - --system-talk-name=org.bluez
+  - --own-name=io.github.jonybepary.OpenRCSP
+
+modules:
+  - name: python3-dbus-next
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} "dbus-next" --no-build-isolation
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/source/d/dbus_next/dbus_next-0.2.3.tar.gz
+        sha256: e30479d4bc8e74cf03b2bd2833658c8b642343836fb62e7507d47892605d40d4
+
+  - name: openrcsp
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} ./sdk . --no-build-isolation
+      - install -Dm644 desktop/io.github.jonybepary.OpenRCSP.desktop ${FLATPAK_DEST}/share/applications/io.github.jonybepary.OpenRCSP.desktop
+      - install -Dm644 packaging/flatpak/io.github.jonybepary.OpenRCSP.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.jonybepary.OpenRCSP.metainfo.xml
+      - install -Dm644 dbus/io.github.jonybepary.OpenRCSP.service ${FLATPAK_DEST}/share/dbus-1/services/io.github.jonybepary.OpenRCSP.service
+    sources:
+      - type: dir
+        path: ../..

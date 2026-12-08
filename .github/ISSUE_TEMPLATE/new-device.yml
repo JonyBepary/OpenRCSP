@@ -1,0 +1,28 @@
+name: New Device Support
+description: Report a JieLi RCSP earbud model to test or add to OpenRCSP
+title: "[Device]: "
+labels: ["device-support"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Earbud Brand & Model
+      placeholder: e.g. HOCO EQ34 Plus ANC
+    validations:
+      required: true
+  - type: textarea
+    id: bluetoothctl
+    attributes:
+      label: bluetoothctl info output
+      description: Run `bluetoothctl info <MAC>` (mask your MAC address if you prefer).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: OpenRCSP probe output
+      description: Output from `openrcsp info <MAC> --raw` or `journalctl --user -u openrcsp -n 50`.
+      render: text
+    validations:
+      required: false

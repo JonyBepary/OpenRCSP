@@ -1,0 +1,9 @@
+# D-Bus session activation for the OpenRCSP daemon.
+#
+# `scripts/install.sh` renders @PYTHON@/@ROOT@ and copies this file to
+#   ~/.local/share/dbus-1/services/io.github.jonybepary.OpenRCSP.service
+
+[D-BUS Service]
+Name=io.github.jonybepary.OpenRCSP
+Exec=@PYTHON@ -m openrcsp.daemon
+SystemdService=openrcsp.service

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openrcsp"
+version = "1.0.0"
+description = "OpenRCSP — Native Linux ANC, Transparency, Battery & 10-Band Hardware EQ for JieLi RCSP Earbuds"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+ble = ["bleak>=0.22"]
+dbus = ["dbus-next>=0.2.3"]
+
+[project.scripts]
+openrcsp = "openrcsp_sdk.cli:main"
+openrcsp-daemon = "openrcsp.daemon:main"
+openrcsp-gui = "openrcsp.gui:main"
+
+[tool.setuptools]
+packages = ["openrcsp", "openrcsp.tests"]

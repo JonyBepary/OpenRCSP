@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.jonybepary.OpenRCSP</id>
+  <name>OpenRCSP</name>
+  <summary>Noise control and 10-band hardware EQ for JieLi RCSP earbuds</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>
+      OpenRCSP brings native Linux control for JieLi RCSP Bluetooth earbuds without
+      proprietary mobile apps or disconnecting A2DP music playback.
+    </p>
+    <ul>
+      <li>Live Active Noise Cancellation (Off, ANC, Transparency) and strength control</li>
+      <li>10-band persistent hardware equalizer with live biquad frequency response curve</li>
+      <li>Real-time battery and charging status over kernel RFCOMM + RcspAuth</li>
+      <li>Automatic BlueZ device discovery (VID 0x05D6)</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.jonybepary.OpenRCSP.desktop</launchable>
+
+  <url type="homepage">https://github.com/JonyBepary/OpenRCSP</url>
+  <url type="bugtracker">https://github.com/JonyBepary/OpenRCSP/issues</url>
+  <url type="vcs-browser">https://github.com/JonyBepary/OpenRCSP</url>
+
+  <developer id="io.github.jonybepary">
+    <name>JonyBepary</name>
+  </developer>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>10-band hardware equalizer and noise control window</caption>
+      <image>https://raw.githubusercontent.com/JonyBepary/OpenRCSP/main/docs/assets/eq-window.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>GNOME Quick Settings noise control menu</caption>
+      <image>https://raw.githubusercontent.com/JonyBepary/OpenRCSP/main/docs/assets/quick-settings.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="1.0.0" date="2026-12-09">
+      <description>
+        <p>Initial OpenRCSP v1.0.0 release with BlueZ auto-discovery, GTK4/Libadwaita UI, and GNOME 45–49 Quick Settings extension.</p>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1" />
+</component>

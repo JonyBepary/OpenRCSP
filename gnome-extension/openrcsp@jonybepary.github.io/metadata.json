@@ -1,0 +1,8 @@
+{
+  "uuid": "openrcsp@jonybepary.github.io",
+  "name": "OpenRCSP",
+  "description": "Quick Settings controls for JieLi RCSP earbuds (ANC, Transparency, Strength, Battery, and EQ launcher)",
+  "url": "https://github.com/JonyBepary/OpenRCSP",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "version": 1
+}

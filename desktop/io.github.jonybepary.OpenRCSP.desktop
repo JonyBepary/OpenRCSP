@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenRCSP
+GenericName=Earbud Equalizer & Noise Control
+Comment=Noise control, battery and 10-band hardware EQ for JieLi RCSP earbuds
+Exec=openrcsp-gui
+Icon=audio-headphones
+Terminal=false
+Categories=AudioVideo;Audio;Settings;Utility;
+Keywords=equalizer;eq;anc;earbuds;bluetooth;rcsp;jieli;
+StartupNotify=true
+StartupWMClass=io.github.jonybepary.OpenRCSP

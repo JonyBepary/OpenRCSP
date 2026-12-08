@@ -1,0 +1,27 @@
+# openrcsp.service — session D-Bus daemon for OpenRCSP earbuds (systemd --user)
+#
+# `scripts/install.sh` renders this template: @PYTHON@ -> an interpreter that can
+# import dbus-next (or dbus-fast), @ROOT@ -> the checkout path.
+
+[Unit]
+Description=OpenRCSP Earbuds D-Bus Daemon (io.github.jonybepary.OpenRCSP)
+Documentation=https://github.com/JonyBepary/OpenRCSP
+After=bluetooth.target graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=@ROOT@:@ROOT@/sdk
+Environment=PYTHONUNBUFFERED=1
+# Optional override; leave unset to auto-discover connected JieLi (0x05D6) earbuds via BlueZ:
+# Environment=OPENRCSP_BT_MAC=00:11:22:33:44:55
+Environment=OPENRCSP_LOG_LEVEL=INFO
+WorkingDirectory=@ROOT@
+ExecStart=@PYTHON@ -m openrcsp.daemon
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
