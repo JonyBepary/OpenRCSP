@@ -14,6 +14,7 @@ EXT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DBUS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
 DO_START=1
 DO_UNINSTALL=0
@@ -61,7 +62,8 @@ if [ "$DO_UNINSTALL" -eq 1 ]; then
     systemctl --user daemon-reload 2>/dev/null || true
     gnome-extensions disable "$UUID" 2>/dev/null || true
     rm -f "$EXT_DIR/$UUID" "$HOME/.local/bin/openrcsp" "$HOME/.local/bin/openrcsp-daemon" \
-          "$HOME/.local/bin/openrcsp-gui" "$APPS_DIR/$APP_ID.desktop"
+          "$HOME/.local/bin/openrcsp-gui" "$APPS_DIR/$APP_ID.desktop" \
+          "$ICON_DIR/$APP_ID.svg"
     command -v update-desktop-database >/dev/null 2>&1 && \
         update-desktop-database "$APPS_DIR" 2>/dev/null || true
     say "done — reload GNOME Shell to drop the indicator"
@@ -112,9 +114,12 @@ exec /usr/bin/python3 -m openrcsp.gui "\$@"
 LAUNCHER
 chmod +x "$HOME/.local/bin/openrcsp" "$HOME/.local/bin/openrcsp-daemon" "$HOME/.local/bin/openrcsp-gui"
 
-say "installing desktop entry -> $APPS_DIR/$APP_ID.desktop"
-mkdir -p "$APPS_DIR"
+say "installing desktop entry & icon -> $APPS_DIR/$APP_ID.desktop"
+mkdir -p "$APPS_DIR" "$ICON_DIR"
+cp "$ROOT/desktop/icons/$APP_ID.svg" "$ICON_DIR/$APP_ID.svg"
 cp "$ROOT/desktop/$APP_ID.desktop" "$APPS_DIR/$APP_ID.desktop"
+command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+    gtk-update-icon-cache -f -t "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
 command -v update-desktop-database >/dev/null 2>&1 && \
     update-desktop-database "$APPS_DIR" 2>/dev/null || true
 

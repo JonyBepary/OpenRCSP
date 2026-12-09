@@ -17,6 +17,7 @@ const DBUS_XML = `
     <property name="AncMax"     type="q" access="read"/>
     <property name="EqPreset"   type="y" access="read"/>
     <property name="Volume"     type="y" access="read"/>
+    <method name="SetAnc"><arg name="mode" type="y" direction="in"/><arg name="level" type="q" direction="in"/></method>
     <method name="SetAncMode"><arg name="mode" type="y" direction="in"/></method>
     <method name="SetAncLevel"><arg name="level" type="q" direction="in"/></method>
     <method name="SetEqPreset"><arg name="preset" type="y" direction="in"/></method>

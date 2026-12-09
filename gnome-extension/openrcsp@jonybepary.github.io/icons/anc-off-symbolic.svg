@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <g fill="#bebebe">
+    <ellipse cx="5.2" cy="6.2" rx="1.6" ry="2.2"/>
+    <circle cx="8.4" cy="6.2" r="3.4"/>
+    <rect x="7.5" y="8.6" width="2.3" height="5.4" rx="1.15"/>
+  </g>
+</svg>

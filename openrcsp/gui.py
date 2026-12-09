@@ -41,8 +41,8 @@ ANC_MODES = [
     (2, "Transparency"),
 ]
 
-ANC_DEBOUNCE_MS = 150
-EQ_DEBOUNCE_MS = 120
+ANC_DEBOUNCE_MS = 350
+EQ_DEBOUNCE_MS = 250
 
 CSS = b"""
 .hoco-battery-pill {
@@ -139,18 +139,22 @@ class HocoClient:
     def call(self, method: str, params: Optional[GLib.Variant] = None) -> bool:
         if self.proxy is None:
             return False
+        self.proxy.call(
+            method,
+            params or GLib.Variant("()", ()),
+            Gio.DBusCallFlags.NONE,
+            3000,
+            None,
+            self._on_call_done,
+            method,
+        )
+        return True
+
+    def _on_call_done(self, proxy: Gio.DBusProxy, result: Gio.AsyncResult, method: str) -> None:
         try:
-            self.proxy.call_sync(
-                method,
-                params or GLib.Variant("()", ()),
-                Gio.DBusCallFlags.NONE,
-                3000,
-                None,
-            )
-            return True
+            proxy.call_finish(result)
         except GLib.Error as exc:
             print(f"openrcsp-gui: {method} failed: {exc.message}", file=sys.stderr)
-            return False
 
     def set_anc_mode(self, mode: int) -> None:
         self.call("SetAncMode", GLib.Variant("(y)", (mode,)))

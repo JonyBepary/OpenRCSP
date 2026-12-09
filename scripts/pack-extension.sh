@@ -12,8 +12,8 @@ for req in metadata.json dbus.js extension.js; do
     [ -f "$EXT_SRC/$req" ] || { echo "Missing $EXT_SRC/$req" >&2; exit 1; }
 done
 
-# Ensure only pure GJS + metadata.json exist in the extension directory.
-unexpected="$(find "$EXT_SRC" -maxdepth 2 -type f ! -name 'metadata.json' ! -name '*.js')"
+# Ensure only pure GJS, metadata.json, and symbolic SVG icons exist in the extension directory.
+unexpected="$(find "$EXT_SRC" -maxdepth 3 -type f ! -name 'metadata.json' ! -name '*.js' ! -path "$EXT_SRC/icons/*.svg")"
 if [ -n "$unexpected" ]; then
     echo "Unexpected non-GJS files in $EXT_SRC:" >&2
     echo "$unexpected" >&2
@@ -32,6 +32,6 @@ PY
 
 mkdir -p "$DIST_DIR"
 rm -f "$OUT_ZIP"
-(cd "$EXT_SRC" && zip -q -r "$OUT_ZIP" metadata.json dbus.js extension.js)
+(cd "$EXT_SRC" && zip -q -r "$OUT_ZIP" metadata.json dbus.js extension.js icons)
 echo "Packaged: $OUT_ZIP"
 unzip -l "$OUT_ZIP"

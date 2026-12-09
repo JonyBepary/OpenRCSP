@@ -648,6 +648,19 @@ class HocoService(ServiceInterface):
 
     # -- Method implementations (plain async, reusable/testable) -----------
 
+    async def do_set_anc(self, mode: int, level: int) -> None:
+        """Set ANC mode and strength in a single RCSP VoiceMode packet."""
+        self._require_connection()
+        await self._ensure_anc_state()
+        vm = statemod.build_voice_mode(self._state, mode=int(mode), level=int(level))
+        await self._client.request(
+            CMD_SET_SYS_INFO,
+            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_CURRENT_NOISE_MODE, vm.encode())]))
+        self._publish({
+            "AncMode": int(mode),
+            "AncLevel": statemod.clamp_anc_level(int(level), self._state.anc_max),
+        })
+
     async def do_set_anc_mode(self, mode: int) -> None:
         self._require_connection()
         await self._ensure_anc_state()
@@ -705,6 +718,10 @@ class HocoService(ServiceInterface):
         self._client._send_raw(CMD_REBOOT_DEVICE, b"\x00", has_response=False)
 
     # -- D-Bus methods (thin wrappers) -------------------------------------
+
+    @method()
+    async def SetAnc(self, mode: "y", level: "q"):
+        await self.do_set_anc(int(mode), int(level))
 
     @method()
     async def SetAncMode(self, mode: "y"):
