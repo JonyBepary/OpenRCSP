@@ -26,6 +26,7 @@ const EQ_PRESETS = [
 ];
 
 const DEBOUNCE_MS = 350;
+const MIN_WRITE_INTERVAL_MS = 350;
 const APP_DESKTOP_ID = 'io.github.jonybepary.OpenRCSP.desktop';
 
 function clamp01(value) {
@@ -76,17 +77,21 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
         this._proxy = proxy;
         this._ancItems = new Map();
         this._debounceId = 0;
+        this._cooldownId = 0;
         this._syncing = false;
         this._inFlight = false;
         this._pendingTarget = null;
+        this._lastWriteMs = 0;
 
         this.slider.accessible_name = 'Noise Control';
 
         this.connectObject('icon-clicked', () => {
             if (!getProp(this._proxy, 'Connected', false))
                 return;
-            const mode = Number(getProp(this._proxy, 'AncMode', 0));
             const ancMax = Number(getProp(this._proxy, 'AncMax', 0));
+            if (ancMax < 2)
+                return;
+            const mode = Number(getProp(this._proxy, 'AncMode', 0));
             this._sendAnc(mode === 0 ? 1 : 0, mode === 0 ? ancMax : 0);
         }, this);
 
@@ -110,6 +115,8 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
             const item = new PopupMenu.PopupMenuItem(label);
             item.connectObject('activate', () => {
                 const ancMax = Number(getProp(this._proxy, 'AncMax', 0));
+                if (ancMax < 2)
+                    return;
                 this._sendAnc(id, id === 0 ? 0 : ancMax);
             }, this);
             this.menu.addMenuItem(item);
@@ -157,26 +164,81 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
         }
     }
 
+    _call(method, ...args) {
+        if (!getProp(this._proxy, 'Connected', false))
+            return;
+        const fn = this._proxy[`${method}Remote`];
+        if (typeof fn !== 'function') {
+            console.error(`[openrcsp] proxy missing ${method}Remote()`);
+            return;
+        }
+        try {
+            fn.call(this._proxy, ...args, (_result, error) => {
+                if (error)
+                    console.error(`[openrcsp] ${method} failed: ${error.message}`);
+            });
+        } catch (e) {
+            console.error(`[openrcsp] ${method} threw: ${e.message}`);
+        }
+    }
+
+    _schedulePendingWrite(delayMs) {
+        if (this._cooldownId)
+            GLib.Source.remove(this._cooldownId);
+        this._cooldownId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+            this._cooldownId = 0;
+            const next = this._pendingTarget;
+            this._pendingTarget = null;
+            if (next && getProp(this._proxy, 'Connected', false))
+                this._sendAnc(next.mode, next.level);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _sendAnc(mode, level) {
+        if (!getProp(this._proxy, 'Connected', false)) {
+            this._pendingTarget = null;
+            return;
+        }
+        const ancMax = Number(getProp(this._proxy, 'AncMax', 0));
+        if (ancMax < 2) {
+            this._pendingTarget = null;
+            return;
+        }
         if (this._inFlight) {
             this._pendingTarget = {mode, level};
             return;
         }
+
+        const nowMs = GLib.get_monotonic_time() / 1000;
+        const elapsed = nowMs - this._lastWriteMs;
+        if (this._lastWriteMs > 0 && elapsed < MIN_WRITE_INTERVAL_MS) {
+            this._pendingTarget = {mode, level};
+            this._schedulePendingWrite(Math.ceil(MIN_WRITE_INTERVAL_MS - elapsed));
+            return;
+        }
+
         const fn = mode === 0 ? this._proxy.SetAncModeRemote : this._proxy.SetAncRemote;
         if (typeof fn !== 'function') {
             console.error(`[openrcsp] proxy missing ${mode === 0 ? 'SetAncModeRemote' : 'SetAncRemote'}()`);
             return;
         }
         this._inFlight = true;
+        this._lastWriteMs = nowMs;
         const args = mode === 0 ? [0] : [mode, level];
         fn.call(this._proxy, ...args, (_result, error) => {
             this._inFlight = false;
-            if (error)
-                console.error(`[openrcsp] SetAnc failed: ${error.message}`);
-            if (this._pendingTarget !== null) {
-                const next = this._pendingTarget;
+            this._lastWriteMs = GLib.get_monotonic_time() / 1000;
+            if (error) {
+                // Never retry-storm on failure or disconnect.
                 this._pendingTarget = null;
-                this._sendAnc(next.mode, next.level);
+                console.error(`[openrcsp] SetAnc failed: ${error.message}`);
+                return;
+            }
+            if (this._pendingTarget !== null && getProp(this._proxy, 'Connected', false)) {
+                this._schedulePendingWrite(MIN_WRITE_INTERVAL_MS);
+            } else {
+                this._pendingTarget = null;
             }
         });
     }
@@ -190,6 +252,8 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
             return;
 
         const ancMax = Number(getProp(this._proxy, 'AncMax', 0));
+        if (ancMax < 2)
+            return;
         const {mode, level} = stateForValue(this.slider.value, ancMax);
         this._syncing = true;
         if (mode === 0)
@@ -279,9 +343,10 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
             `${modeLabel}${mode !== 0 ? ` ${pct}%` : ''} · ${batteryText} · EQ: ${EQ_PRESETS[eqPreset] ?? 'Custom'}`
         );
 
-        this.slider.reactive = true;
-        this.slider.can_focus = true;
-        this.slider.opacity = 255;
+        const ancReady = ancMax >= 2;
+        this.slider.reactive = ancReady;
+        this.slider.can_focus = ancReady;
+        this.slider.opacity = ancReady ? 255 : 140;
         if (!this.slider._dragging)
             this.slider.value = valueForState(mode, ancLevel, ancMax);
 
@@ -317,6 +382,11 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
             GLib.Source.remove(this._debounceId);
             this._debounceId = 0;
         }
+        if (this._cooldownId) {
+            GLib.Source.remove(this._cooldownId);
+            this._cooldownId = 0;
+        }
+        this._pendingTarget = null;
         this._proxy.disconnectObject(this);
         this._ancItems.clear();
         super.destroy();

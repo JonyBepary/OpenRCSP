@@ -497,6 +497,32 @@ class NamespacedFeatureTests(unittest.IsolatedAsyncioTestCase):
         await self.svc.do_set_high_bass(1, 2)
         self.assertIn("11", self.svc._state.features_json)
 
+    async def test_anc_guard_rejects_zero_max(self) -> None:
+        self.svc._state.anc_max = 0
+        self.svc._client._sim_vm = VoiceMode(0, 0, 0, 0, 0)
+        with self.assertRaises(RuntimeError):
+            await self.svc.do_set_anc(1, 5)
+        with self.assertRaises(RuntimeError):
+            await self.svc.do_set_anc_level(5)
+
+    async def test_dbus_run_maps_clean_error_names(self) -> None:
+        from openrcsp.dbuscompat import DBusError
+
+        async def _raise(exc):
+            raise exc
+
+        for exc, expected in (
+            (TimeoutError("timed out"), "io.github.jonybepary.OpenRCSP.Error.Timeout"),
+            (ConnectionError("lost"), "io.github.jonybepary.OpenRCSP.Error.NotConnected"),
+            (RuntimeError("earbuds are not connected"), "io.github.jonybepary.OpenRCSP.Error.NotConnected"),
+            (RuntimeError("ANC unavailable"), "io.github.jonybepary.OpenRCSP.Error.DeviceFailed"),
+            (ValueError("bad arg"), "io.github.jonybepary.OpenRCSP.Error.InvalidArgs"),
+        ):
+            with self.subTest(expected=expected):
+                with self.assertRaises(DBusError) as ctx:
+                    await self.svc._dbus_run(_raise(exc))
+                self.assertEqual(ctx.exception.type, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

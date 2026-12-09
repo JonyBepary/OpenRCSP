@@ -15,6 +15,7 @@ try:  # preferred (spec)
         NameFlag,
         RequestNameReply,
     )
+    from dbus_next.errors import DBusError  # type: ignore
     from dbus_next.service import (  # type: ignore
         PropertyAccess,
         ServiceInterface,
@@ -33,6 +34,7 @@ except ImportError:  # compatible fork
         NameFlag,
         RequestNameReply,
     )
+    from dbus_fast.errors import DBusError  # type: ignore
     from dbus_fast.service import (  # type: ignore
         PropertyAccess,
         ServiceInterface,
@@ -47,6 +49,7 @@ except ImportError:  # compatible fork
 __all__ = [
     "BACKEND",
     "BusType",
+    "DBusError",
     "Message",
     "MessageBus",
     "MessageType",

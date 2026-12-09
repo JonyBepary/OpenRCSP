@@ -43,6 +43,7 @@ from openrcsp_sdk.rfcomm_l2cap import L2capRfcomm
 from .dbuscompat import (
     BACKEND,
     BusType,
+    DBusError,
     MessageBus,
     PropertyAccess,
     RequestNameReply,
@@ -552,6 +553,7 @@ class HocoService(ServiceInterface):
         self._dialect = dialectmod.select_dialect({})
         self._attaching = False
         self.audio_suspended = False
+        self._last_anc_write_at = 0.0
 
     # -- state plumbing ----------------------------------------------------
 
@@ -785,10 +787,20 @@ class HocoService(ServiceInterface):
 
     # -- Method implementations (plain async, reusable/testable) -----------
 
+    async def _pace_anc_write(self, min_interval: float = 0.25) -> None:
+        now = time.monotonic()
+        wait = min_interval - (now - self._last_anc_write_at)
+        if self._last_anc_write_at > 0.0 and wait > 0:
+            await asyncio.sleep(wait)
+        self._last_anc_write_at = time.monotonic()
+
     async def do_set_anc(self, mode: int, level: int) -> None:
         """Set ANC mode and strength via the active dialect."""
         self._require_connection()
         await self._ensure_anc_state()
+        if self._state.anc_max <= 0:
+            raise RuntimeError("ANC unavailable: device has not reported AncMax > 0")
+        await self._pace_anc_write()
         await self._send_dialect_requests(
             self._dialect.build_set_anc(int(mode), int(level), self._state),
             decode=False,
@@ -801,6 +813,9 @@ class HocoService(ServiceInterface):
     async def do_set_anc_mode(self, mode: int) -> None:
         self._require_connection()
         await self._ensure_anc_state()
+        if self._state.anc_max <= 0:
+            raise RuntimeError("ANC unavailable: device has not reported AncMax > 0")
+        await self._pace_anc_write()
         await self._send_dialect_requests(
             self._dialect.build_set_anc(int(mode), None, self._state),
             decode=False,
@@ -810,6 +825,9 @@ class HocoService(ServiceInterface):
     async def do_set_anc_level(self, level: int) -> None:
         self._require_connection()
         await self._ensure_anc_state()
+        if self._state.anc_max <= 0:
+            raise RuntimeError("ANC strength unavailable: device has not reported AncMax > 0")
+        await self._pace_anc_write()
         await self._send_dialect_requests(
             self._dialect.build_set_anc(self._state.anc_mode, int(level), self._state),
             decode=False,
@@ -856,29 +874,52 @@ class HocoService(ServiceInterface):
 
     # -- D-Bus methods (thin wrappers) -------------------------------------
 
+    async def _dbus_run(self, coro):
+        try:
+            return await coro
+        except DBusError:
+            raise
+        except TimeoutError as exc:
+            raise DBusError(
+                f"{IFACE_NAME}.Error.Timeout",
+                str(exc) or "RCSP request timed out",
+            ) from exc
+        except ConnectionError as exc:
+            raise DBusError(f"{IFACE_NAME}.Error.NotConnected", str(exc)) from exc
+        except ValueError as exc:
+            raise DBusError(f"{IFACE_NAME}.Error.InvalidArgs", str(exc)) from exc
+        except RuntimeError as exc:
+            msg = str(exc)
+            err_name = (
+                f"{IFACE_NAME}.Error.NotConnected"
+                if "not connected" in msg.lower()
+                else f"{IFACE_NAME}.Error.DeviceFailed"
+            )
+            raise DBusError(err_name, msg) from exc
+
     @method()
     async def SetAnc(self, mode: "y", level: "q"):
-        await self.do_set_anc(int(mode), int(level))
+        await self._dbus_run(self.do_set_anc(int(mode), int(level)))
 
     @method()
     async def SetAncMode(self, mode: "y"):
-        await self.do_set_anc_mode(int(mode))
+        await self._dbus_run(self.do_set_anc_mode(int(mode)))
 
     @method()
     async def SetAncLevel(self, level: "q"):
-        await self.do_set_anc_level(int(level))
+        await self._dbus_run(self.do_set_anc_level(int(level)))
 
     @method()
     async def SetEqPreset(self, preset: "y"):
-        await self.do_set_eq_preset(int(preset))
+        await self._dbus_run(self.do_set_eq_preset(int(preset)))
 
     @method()
     async def SetEqGains(self, gains: "an"):
-        await self.do_set_eq_gains([int(g) for g in gains])
+        await self._dbus_run(self.do_set_eq_gains([int(g) for g in gains]))
 
     @method()
     async def SetVolume(self, value: "y"):
-        await self.do_set_volume(int(value))
+        await self._dbus_run(self.do_set_volume(int(value)))
 
     async def do_set_high_bass(self, arg1: int, arg2: int) -> None:
         """Write bass/treble (attribute 11). Reversible; range is not vendor-declared."""
@@ -907,11 +948,11 @@ class HocoService(ServiceInterface):
 
     @method()
     async def SetHighBass(self, arg1: "i", arg2: "i"):
-        await self.do_set_high_bass(int(arg1), int(arg2))
+        await self._dbus_run(self.do_set_high_bass(int(arg1), int(arg2)))
 
     @method()
     async def SetLightEnabled(self, on: "b"):
-        await self.do_set_light_enabled(bool(on))
+        await self._dbus_run(self.do_set_light_enabled(bool(on)))
 
     @method()
     async def GetFeatures(self) -> "s":
@@ -924,11 +965,11 @@ class HocoService(ServiceInterface):
 
     @method()
     async def Refresh(self):
-        await self.do_refresh()
+        await self._dbus_run(self.do_refresh())
 
     @method()
     async def Reboot(self):
-        await self.do_reboot()
+        await self._dbus_run(self.do_reboot())
 
 
 def _attr_name(prop: str) -> str:
