@@ -10,7 +10,7 @@
   <a href="https://github.com/JonyBepary/OpenRCSP/actions/workflows/ci.yml"><img src="https://github.com/JonyBepary/OpenRCSP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
-Native Linux control for **JieLi RCSP** Bluetooth earbuds (ANC, Transparency, Strength, Battery, and 10-band persistent hardware EQ) — pure-Python backend over kernel `BTPROTO_RFCOMM` + `RcspAuth` (E1 / SAFER+), a **GTK4 / Libadwaita** companion app, and a **GNOME Shell 45–49** Quick Settings extension.
+Native Linux control for **JieLi RCSP** Bluetooth earbuds (ANC, Transparency, Strength, Battery, and 10-band persistent hardware EQ), built with a pure-Python backend over kernel `BTPROTO_RFCOMM` + `RcspAuth` (E1 / SAFER+), a **GTK4 / Libadwaita** companion app, and a **GNOME Shell 45–49** Quick Settings extension.
 
 ## Screenshots
 
