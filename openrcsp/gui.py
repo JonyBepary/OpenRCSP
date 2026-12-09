@@ -45,8 +45,8 @@ ANC_MODES = [
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
-ANC_DEBOUNCE_MS = 350
-EQ_DEBOUNCE_MS = 250
+ANC_DEBOUNCE_MS = 700
+EQ_DEBOUNCE_MS = 450
 
 CSS = b"""
 .hoco-conn-dot {

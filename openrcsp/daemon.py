@@ -787,7 +787,9 @@ class HocoService(ServiceInterface):
 
     # -- Method implementations (plain async, reusable/testable) -----------
 
-    async def _pace_anc_write(self, min_interval: float = 0.25) -> None:
+    async def _pace_anc_write(self, min_interval: float = 1.0) -> None:
+        if self.transport == "simulate":
+            return
         now = time.monotonic()
         wait = min_interval - (now - self._last_anc_write_at)
         if self._last_anc_write_at > 0.0 and wait > 0:

@@ -25,8 +25,8 @@ const EQ_PRESETS = [
     'Country', 'Nandiao', 'Gudian', 'Dianziyue', 'Custom',
 ];
 
-const DEBOUNCE_MS = 350;
-const MIN_WRITE_INTERVAL_MS = 350;
+const DEBOUNCE_MS = 600;
+const MIN_WRITE_INTERVAL_MS = 1200;
 const APP_DESKTOP_ID = 'io.github.jonybepary.OpenRCSP.desktop';
 
 function clamp01(value) {
