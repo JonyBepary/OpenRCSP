@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import errno
 import logging
 import os
 import signal
@@ -94,6 +95,7 @@ SPP_UUID = "00001101-0000-1000-8000-00805f9b34fb"
 A2DP_SINK_UUID = "0000110b-0000-1000-8000-00805f9b34fb"
 JIELI_SERVICE_PREFIXES = ("0000ae00-", "0000ae01-")
 REFRESH_INTERVAL = 30.0
+_AUTH_FALLBACK_SETTLE_S = 0.8
 
 log = logging.getLogger("openrcsp.daemon")
 
@@ -161,7 +163,16 @@ class AsyncSppClient:
             self._sock = None
             self.authenticated = False
             self._decoder.reset()
-            sock = await self._open_rfcomm_socket(loop, timeout)
+            # Give the kernel RFCOMM stack a brief window to tear down DLCI 2
+            # before opening a fresh socket, otherwise connect() raises EBUSY.
+            await asyncio.sleep(_AUTH_FALLBACK_SETTLE_S)
+            try:
+                sock = await self._open_rfcomm_socket(loop, timeout)
+            except OSError as retry_exc:
+                if retry_exc.errno != errno.EBUSY:
+                    raise
+                await asyncio.sleep(_AUTH_FALLBACK_SETTLE_S)
+                sock = await self._open_rfcomm_socket(loop, timeout)
             self._sock = sock
         except Exception:
             sock.close()
@@ -1233,6 +1244,8 @@ async def run(args: argparse.Namespace) -> None:
         with contextlib.suppress(NotImplementedError):
             loop.add_signal_handler(sig, stop.set)
 
+    attach_task: Optional[asyncio.Task] = None
+
     async def safe_attach() -> None:
         """Keep trying while the buds are connected.
 
@@ -1274,12 +1287,36 @@ async def run(args: argparse.Namespace) -> None:
             await asyncio.sleep(delay)
             delay = min(delay * 1.5, 15.0)
 
+    def start_attach() -> None:
+        nonlocal attach_task
+        if service._client.connected or service._attaching:
+            return
+        if attach_task is not None and not attach_task.done():
+            return
+        attach_task = asyncio.create_task(safe_attach())
+
+    async def on_bluez_connected() -> None:
+        start_attach()
+
+    async def on_bluez_disconnected() -> None:
+        nonlocal attach_task
+        if attach_task is not None and not attach_task.done():
+            attach_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await attach_task
+        await service.detach()
+
     async def ensure_attached() -> None:
         """Watchdog: the SPP socket can die while the ACL stays up (no BlueZ
         transition fires then), so poll and re-attach."""
         while not stop.is_set():
             await asyncio.sleep(8.0)
-            if service._client.connected or not service.address:
+            if (
+                service._client.connected
+                or service._attaching
+                or not service.address
+                or (attach_task is not None and not attach_task.done())
+            ):
                 continue
             try:
                 bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
@@ -1290,11 +1327,7 @@ async def run(args: argparse.Namespace) -> None:
                 continue
             if connected:
                 log.info("session lost but device is connected: re-attaching")
-                with contextlib.suppress(Exception):
-                    await service.attach()
-                if service._client.connected:
-                    with contextlib.suppress(Exception):
-                        await service.refresh_state()
+                start_attach()
 
     async def refresher() -> None:
         while not stop.is_set():
@@ -1313,7 +1346,7 @@ async def run(args: argparse.Namespace) -> None:
 
     if not args.no_bluez:
         tasks.append(asyncio.create_task(
-            watch_bluez(args.address, safe_attach, service.detach,
+            watch_bluez(args.address, on_bluez_connected, on_bluez_disconnected,
                         on_discovered=_set_address)))
     else:
         if not service.address and not args.simulate:
@@ -1324,6 +1357,10 @@ async def run(args: argparse.Namespace) -> None:
     try:
         await stop.wait()
     finally:
+        if attach_task is not None and not attach_task.done():
+            attach_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await attach_task
         for task in tasks:
             task.cancel()
         await service.detach()

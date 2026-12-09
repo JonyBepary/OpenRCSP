@@ -81,6 +81,7 @@ flatpak run io.github.jonybepary.OpenRCSP
 ## Requirements & Troubleshooting
 
 - **GNOME Shell 45–49 extension not appearing right away:** Log out and back in (Wayland) so GNOME Shell discovers the newly linked `openrcsp@jonybepary.github.io` extension, then run `gnome-extensions enable openrcsp@jonybepary.github.io`.
+- **ANC / RCSP requests time out or drop (`[Errno 110]`):** Check that PipeWire has not switched the earbuds from `a2dp-sink` into `headset-head-unit` (HFP SCO) because a background dictation or voice app is capturing from the earbud mic. Keep the system default input on your PC mic (or switch the Bluetooth card back to A2DP in Sound Settings / `wpctl set-profile`).
 - **Daemon logs:** `journalctl --user -u openrcsp -n 50 --no-pager`
 - **Test UI without hardware:**
   ```bash

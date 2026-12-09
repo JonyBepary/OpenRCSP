@@ -445,6 +445,8 @@ class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(svc._client.connected)
 
     async def test_async_spp_connect_falls_back_to_clean_socket_on_auth_error(self) -> None:
+        import errno
+        import openrcsp.daemon as daemon_mod
         from openrcsp.daemon import AsyncSppClient
 
         loop = asyncio.get_running_loop()
@@ -455,6 +457,7 @@ class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
 
         client = AsyncSppClient("00:11:22:33:44:55")
         with (
+            mock.patch.object(daemon_mod, "_AUTH_FALLBACK_SETTLE_S", 0.0),
             mock.patch.object(client, "_open_rfcomm_socket", new=mock.AsyncMock(side_effect=[s1, s2])),
             mock.patch.object(client, "_authenticate", side_effect=ConnectionError("no RcspAuth answer")),
             mock.patch.object(loop, "add_reader") as add_reader_mock,
@@ -466,6 +469,38 @@ class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
             add_reader_mock.assert_called_once_with(99, client._on_readable)
             self.assertIs(client._sock, s2)
             self.assertFalse(client.authenticated)
+            self.assertTrue(client.connected)
+            client._sock = None
+
+    async def test_async_spp_connect_retries_ebusy_on_auth_fallback(self) -> None:
+        import errno
+        import openrcsp.daemon as daemon_mod
+        from openrcsp.daemon import AsyncSppClient
+
+        loop = asyncio.get_running_loop()
+        s1 = mock.MagicMock()
+        s1.fileno.return_value = 96
+        s2 = mock.MagicMock()
+        s2.fileno.return_value = 97
+
+        client = AsyncSppClient("00:11:22:33:44:55")
+        with (
+            mock.patch.object(daemon_mod, "_AUTH_FALLBACK_SETTLE_S", 0.0),
+            mock.patch.object(
+                client,
+                "_open_rfcomm_socket",
+                new=mock.AsyncMock(
+                    side_effect=[s1, OSError(errno.EBUSY, "Device or resource busy"), s2]
+                ),
+            ),
+            mock.patch.object(client, "_authenticate", side_effect=ConnectionError("no device challenge")),
+            mock.patch.object(loop, "add_reader") as add_reader_mock,
+            mock.patch.object(loop, "remove_reader"),
+        ):
+            await client.connect()
+            s1.close.assert_called_once()
+            add_reader_mock.assert_called_once_with(97, client._on_readable)
+            self.assertIs(client._sock, s2)
             self.assertTrue(client.connected)
             client._sock = None
 
