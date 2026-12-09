@@ -13,6 +13,7 @@ Requires PyGObject with GTK 4 and Adw 1 (system python3 on Ubuntu).
 
 from __future__ import annotations
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -129,9 +130,14 @@ def _fmt_freq(hz: float) -> str:
 class HocoClient:
     """Thin synchronous wrapper around the daemon's D-Bus interface."""
 
-    def __init__(self, on_change=None) -> None:
+    def __init__(self, on_change=None, on_error=None) -> None:
         self._on_change = on_change
+        self._on_error = on_error
         self.proxy: Optional[Gio.DBusProxy] = None
+        self._anc_in_flight = False
+        self._anc_pending: Optional[tuple] = None
+        self._eq_in_flight = False
+        self._eq_pending: Optional[tuple] = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -186,11 +192,21 @@ class HocoClient:
     def call(self, method: str, params: Optional[GLib.Variant] = None) -> bool:
         if self.proxy is None:
             return False
+        if method in ("SetAnc", "SetAncMode", "SetAncLevel"):
+            if self._anc_in_flight:
+                self._anc_pending = (method, params)
+                return True
+            self._anc_in_flight = True
+        elif method in ("SetEqPreset", "SetEqGains"):
+            if self._eq_in_flight:
+                self._eq_pending = (method, params)
+                return True
+            self._eq_in_flight = True
         self.proxy.call(
             method,
             params or GLib.Variant("()", ()),
             Gio.DBusCallFlags.NONE,
-            3000,
+            4000,
             None,
             self._on_call_done,
             method,
@@ -198,10 +214,32 @@ class HocoClient:
         return True
 
     def _on_call_done(self, proxy: Gio.DBusProxy, result: Gio.AsyncResult, method: str) -> None:
+        ok = True
+        err_msg = ""
         try:
             proxy.call_finish(result)
         except GLib.Error as exc:
-            print(f"openrcsp-gui: {method} failed: {exc.message}", file=sys.stderr)
+            ok = False
+            err_msg = exc.message
+            print(f"openrcsp-gui: {method} failed: {err_msg}", file=sys.stderr)
+
+        if method in ("SetAnc", "SetAncMode", "SetAncLevel"):
+            self._anc_in_flight = False
+            pending, self._anc_pending = self._anc_pending, None
+            if ok and pending is not None:
+                self.call(*pending)
+            else:
+                self._changed()
+        elif method in ("SetEqPreset", "SetEqGains"):
+            self._eq_in_flight = False
+            pending, self._eq_pending = self._eq_pending, None
+            if ok and pending is not None:
+                self.call(*pending)
+            else:
+                self._changed()
+
+        if not ok and self._on_error is not None:
+            self._on_error(method, err_msg)
 
     def set_anc_mode(self, mode: int) -> None:
         self.call("SetAncMode", GLib.Variant("(y)", (mode,)))
@@ -261,11 +299,11 @@ class Curve(Gtk.DrawingArea):
         return height / 2.0 - db / self.DB_RANGE * (height / 2.0)
 
     def _draw(self, _area, cr, width: int, height: int) -> None:
-        style = self.get_style_context()
-        fg = style.get_color()
-        ok, accent = style.lookup_color("accent_bg_color")
-        if not ok:
-            accent = fg
+        fg = self.get_color()
+        accent = fg
+        sm = Adw.StyleManager.get_default()
+        if hasattr(sm, "get_accent_color_rgba"):
+            accent = sm.get_accent_color_rgba()
 
         # subtle horizontal ±6 dB guides + dashed 0 dB centerline + left dB labels
         cr.set_line_width(1.0)
@@ -355,6 +393,7 @@ class HocoWindow(Adw.ApplicationWindow):
         self._install_breakpoint()
 
         self._client._on_change = self._sync
+        self._client._on_error = self._on_dbus_error
         self._sync()
 
     # ------------------------------------------------------------- header
@@ -443,7 +482,17 @@ class HocoWindow(Adw.ApplicationWindow):
         self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self._stack.add_named(self._build_disconnected(), "disconnected")
         self._stack.add_named(self._build_controls(), "controls")
-        self._toolbar.set_content(self._stack)
+        self._toast_overlay = Adw.ToastOverlay()
+        self._toast_overlay.set_child(self._stack)
+        self._toolbar.set_content(self._toast_overlay)
+
+    def _on_dbus_error(self, method: str, message: str) -> None:
+        if getattr(self, "_toast_overlay", None) is None:
+            return
+        short = message.split(":")[-1].strip() or message
+        toast = Adw.Toast.new(f"{method}: {short}")
+        toast.set_timeout(3)
+        self._toast_overlay.add_toast(toast)
 
     def _build_disconnected(self) -> Gtk.Widget:
         page = Adw.StatusPage()
@@ -473,8 +522,11 @@ class HocoWindow(Adw.ApplicationWindow):
         self._top_row.append(self._build_device_card())
         self._top_row.append(self._build_anc_card())
 
+        self._sound_card = self._build_sound_card()
+        self._sound_card.set_visible(False)
+
         root.append(self._top_row)
-        root.append(self._build_sound_card())
+        root.append(self._sound_card)
         root.append(self._build_eq_card())
 
         clamp = Adw.Clamp()
@@ -717,6 +769,7 @@ class HocoWindow(Adw.ApplicationWindow):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.VERTICAL, -12, 12, 1)
             scale.set_inverted(True)          # +12 dB at the top
             scale.set_draw_value(False)
+            scale.set_value(0)
             scale.add_css_class("hoco-band-scale")
             scale.set_size_request(-1, 124)
             scale.set_hexpand(True)
@@ -746,6 +799,26 @@ class HocoWindow(Adw.ApplicationWindow):
     def _on_anc_mode_toggled(self, button: Gtk.ToggleButton, mode: int) -> None:
         if self._syncing or not button.get_active():
             return
+        if self._anc_debounce:
+            GLib.source_remove(self._anc_debounce)
+            self._anc_debounce = 0
+        anc_max = int(self._client.prop("AncMax", 0) or 0)
+        usable = anc_max > 0 and mode != 0
+        for m_id, btn in self._anc_buttons.items():
+            if m_id == mode:
+                btn.add_css_class("hoco-mode-active")
+            else:
+                btn.remove_css_class("hoco-mode-active")
+        self._anc_scale.set_sensitive(usable)
+        if usable:
+            self._strength_box.remove_css_class("hoco-dimmed")
+        else:
+            self._strength_box.add_css_class("hoco-dimmed")
+        mode_name = dict(ANC_MODES).get(mode, "Off")
+        cur = int(round(self._anc_scale.get_value()))
+        self._anc_live_label.set_text(
+            f"{mode_name} · {self._percent(cur)}%" if usable else mode_name
+        )
         self._client.set_anc_mode(mode)
 
     def _on_bass_scale(self, scale: Gtk.Scale) -> None:
@@ -914,53 +987,72 @@ class HocoWindow(Adw.ApplicationWindow):
                 status += f" · {'▶' if playing else '❙❙'} {track}"
             self._device_status_label.set_text(status)
 
-            hb1 = int(self._client.prop("HighBassArg1", 0) or 0)
-            hb2 = int(self._client.prop("HighBassArg2", 0) or 0)
-            self._bass_scale.set_value(max(-12, min(12, hb1)))
-            self._treble_scale.set_value(max(-12, min(12, hb2)))
+            features_raw = str(self._client.prop("FeaturesJson", "{}") or "{}")
+            try:
+                features = json.loads(features_raw)
+            except ValueError:
+                features = {}
+            has_sound_light = any(k in features for k in ("7", "11"))
+            self._sound_card.set_visible(has_sound_light)
+            if has_sound_light:
+                hb1 = int(self._client.prop("HighBassArg1", 0) or 0)
+                hb2 = int(self._client.prop("HighBassArg2", 0) or 0)
+                self._bass_scale.set_value(max(-12, min(12, hb1)))
+                self._treble_scale.set_value(max(-12, min(12, hb2)))
 
-            light_text = str(self._client.prop("LightState", "") or "")
-            light_on = light_text.startswith("state=on") or light_text.startswith("state=setting")
-            self._light_switch.set_active(light_on)
-            self._light_label.set_text(f"Light {'on' if light_on else 'off'}"
-                                       + (f" · {light_text.split('mode=')[-1]}" if light_on else ""))
+                light_text = str(self._client.prop("LightState", "") or "")
+                light_on = light_text.startswith("state=on") or light_text.startswith("state=setting")
+                self._light_switch.set_active(light_on)
+                self._light_label.set_text(f"Light {'on' if light_on else 'off'}"
+                                           + (f" · {light_text.split('mode=')[-1]}" if light_on else ""))
 
             mode_name = dict(ANC_MODES).get(mode, "Off")
             usable = anc_max > 0 and mode != 0
-            self._anc_live_label.set_text(
-                f"{mode_name} · {self._percent(level)}%" if usable else mode_name
+            anc_editing = (
+                self._anc_debounce != 0
+                or self._client._anc_in_flight
+                or self._client._anc_pending is not None
             )
+            if not anc_editing:
+                self._anc_live_label.set_text(
+                    f"{mode_name} · {self._percent(level)}%" if usable else mode_name
+                )
+                for m_id, btn in self._anc_buttons.items():
+                    if m_id == mode:
+                        btn.set_active(True)
+                        btn.add_css_class("hoco-mode-active")
+                    else:
+                        btn.remove_css_class("hoco-mode-active")
 
-            for m_id, btn in self._anc_buttons.items():
-                if m_id == mode:
-                    btn.set_active(True)
-                    btn.add_css_class("hoco-mode-active")
+                self._anc_scale.set_range(0, max(anc_max, 1))
+                self._anc_scale.set_value(min(level, max(anc_max, 1)))
+                self._anc_scale.set_sensitive(usable)
+                self._anc_pct_label.set_text(f"{self._percent(level)}%")
+                if usable:
+                    self._strength_box.remove_css_class("hoco-dimmed")
                 else:
-                    btn.remove_css_class("hoco-mode-active")
+                    self._strength_box.add_css_class("hoco-dimmed")
 
-            self._anc_scale.set_range(0, max(anc_max, 1))
-            self._anc_scale.set_value(min(level, max(anc_max, 1)))
-            self._anc_scale.set_sensitive(usable)
-            self._anc_pct_label.set_text(f"{self._percent(level)}%")
-            if usable:
-                self._strength_box.remove_css_class("hoco-dimmed")
-            else:
-                self._strength_box.add_css_class("hoco-dimmed")
+            eq_editing = (
+                self._eq_debounce != 0
+                or self._client._eq_in_flight
+                or self._client._eq_pending is not None
+            )
+            if not eq_editing:
+                freqs = list(self._client.prop("EqFreqs", []) or eqmod.DEFAULT_FREQS)
+                gains = list(self._client.prop("EqGains", []) or [0] * eqmod.EQ_BANDS)
 
-            freqs = list(self._client.prop("EqFreqs", []) or eqmod.DEFAULT_FREQS)
-            gains = list(self._client.prop("EqGains", []) or [0] * eqmod.EQ_BANDS)
+                if 0 < preset < len(PRESET_NAMES) - 1 and all(int(g) == 0 for g in gains):
+                    gains = eqmod.preset_gains(preset)
 
-            if 0 < preset < len(PRESET_NAMES) - 1 and all(int(g) == 0 for g in gains):
-                gains = eqmod.preset_gains(preset)
+                self._apply_gains(gains[: eqmod.EQ_BANDS])
+                self._curve.set_data(gains, freqs)
+                for label, hz in zip(self._band_freq_labels, freqs):
+                    label.set_text(_fmt_freq(hz))
 
-            self._apply_gains(gains[: eqmod.EQ_BANDS])
-            self._curve.set_data(gains, freqs)
-            for label, hz in zip(self._band_freq_labels, freqs):
-                label.set_text(_fmt_freq(hz))
-
-            self._eq_badge.set_text("Custom" if preset == len(PRESET_NAMES) - 1 else "10-Band")
-            if 0 <= preset < len(PRESET_NAMES):
-                self._preset_drop.set_selected(preset)
+                self._eq_badge.set_text("Custom" if preset == len(PRESET_NAMES) - 1 else "10-Band")
+                if 0 <= preset < len(PRESET_NAMES):
+                    self._preset_drop.set_selected(preset)
         finally:
             self._syncing = False
 
