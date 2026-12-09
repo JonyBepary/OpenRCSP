@@ -110,12 +110,13 @@ class AsyncSppClient:
         self._pending: Dict[Tuple[int, int], asyncio.Future] = {}
         self._lock = asyncio.Lock()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self.authenticated: bool = False
 
     # -- lifecycle ---------------------------------------------------------
 
-    async def connect(self, timeout: float = 10.0) -> None:
-        loop = asyncio.get_running_loop()
-        self._loop = loop
+    async def _open_rfcomm_socket(
+        self, loop: asyncio.AbstractEventLoop, timeout: float
+    ) -> socket.socket:
         sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM,
                              socket.BTPROTO_RFCOMM)
         try:
@@ -130,19 +131,40 @@ class AsyncSppClient:
         except Exception:
             sock.close()
             raise
+        return sock
+
+    async def connect(self, timeout: float = 10.0) -> None:
+        loop = asyncio.get_running_loop()
+        self._loop = loop
+        sock = await self._open_rfcomm_socket(loop, timeout)
         self._sock = sock
-        # RcspAuth must run before the socket becomes non-blocking: the buds
-        # drop every framed RCSP command until it completes.
+        self.authenticated = False
+        # RcspAuth must run before the socket becomes non-blocking: standard
+        # JieLi buds drop framed RCSP commands until it completes, whereas some
+        # dialects (e.g. QcyJlNewDialect) operate unauthenticated.
         try:
-            self._authenticate(sock)
+            await loop.run_in_executor(None, self._authenticate, sock)
+        except ConnectionError as exc:
+            log.info(
+                "RcspAuth did not complete (%s); reopening clean RFCOMM channel "
+                "for unauthenticated dialect handshake",
+                exc,
+            )
+            sock.close()
+            self._sock = None
+            self.authenticated = False
+            self._decoder.reset()
+            sock = await self._open_rfcomm_socket(loop, timeout)
+            self._sock = sock
         except Exception:
             sock.close()
             self._sock = None
             raise
         sock.setblocking(False)
         loop.add_reader(sock.fileno(), self._on_readable)
-        log.info("RFCOMM ch%d connected + authenticated to %s",
-                 self.channel, self.address)
+        state = "authenticated" if self.authenticated else "unauthenticated"
+        log.info("RFCOMM ch%d connected (%s) to %s",
+                 self.channel, state, self.address)
 
     def _authenticate(self, sock: socket.socket, timeout: float = 3.0) -> None:
         """Raw challenge/response on the SPP stream (see PROTOCOL.md §11.1)."""
@@ -298,6 +320,10 @@ class AsyncL2capClient:
     def connected(self) -> bool:
         return self.link.sock is not None and self.link.authenticated
 
+    @property
+    def authenticated(self) -> bool:
+        return bool(self.link.authenticated)
+
     async def connect(self, timeout: float = 10.0) -> None:
         loop = asyncio.get_running_loop()
         self._loop = loop
@@ -389,6 +415,7 @@ class SimulatedSppClient(AsyncSppClient):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self.authenticated = True
         self._sim_vm = statemod.build_voice_mode(
             statemod.DeviceState(anc_max=6, anc_mode=1, anc_level=3))
         self._sim_eq = EqValue(mode=0, dynamic=False, gains=eqmod.preset_gains(0))
@@ -554,12 +581,24 @@ class HocoService(ServiceInterface):
             await self._client.connect()
             info = await self._client.handshake()
             self._dialect = dialectmod.select_dialect(info)
+            if (
+                self._dialect.capabilities.requires_rcsp_auth
+                and not getattr(self._client, "authenticated", True)
+            ):
+                raise ConnectionError(
+                    f"Dialect {self._dialect.name!r} requires RcspAuth, "
+                    "but authentication did not complete"
+                )
             changes: Dict[str, object] = {"Connected": True}
             name = info.get(16)
             if name:
                 changes["DeviceName"] = name.decode("utf-8", "replace").strip("\x00")
             self._publish(changes)
             await self.refresh_state()
+        except Exception:
+            if self._client.connected:
+                self._client.close("attach failed")
+            raise
         finally:
             self._attaching = False
         self.audio_suspended = False
