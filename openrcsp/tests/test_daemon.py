@@ -129,6 +129,10 @@ class ClampTests(unittest.TestCase):
             "AncMode", "AncLevel", "AncMax", "EqPreset", "EqGains", "EqFreqs", "Volume",
             # additive: attribute parity (PROTOCOL.md §26)
             "HighBassArg1", "HighBassArg2", "LightState", "FeaturesJson",
+            # additive: namespaced decoding (PROTOCOL.md §28)
+            "MusicTitle", "MusicArtist", "MusicAlbum", "MusicPlaying",
+            "MusicTime", "MusicTotal", "PlayMode",
+            "RtcVersion", "AlarmIndex", "Brightness", "Flashlight",
         })
 
 
@@ -464,6 +468,34 @@ class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(client.authenticated)
             self.assertTrue(client.connected)
             client._sock = None
+
+
+class NamespacedFeatureTests(unittest.IsolatedAsyncioTestCase):
+    """do_set_high_bass / do_set_light_enabled against the simulated device."""
+
+    async def asyncSetUp(self) -> None:
+        from openrcsp.daemon import HocoService
+
+        self.svc = HocoService("84:00:00:00:00:03", simulate=True)
+        await self.svc.attach()
+
+    async def asyncTearDown(self) -> None:
+        await self.svc.detach()
+
+    async def test_high_bass_roundtrip(self) -> None:
+        await self.svc.do_set_high_bass(-2, 4)
+        self.assertEqual((self.svc._state.high_bass_arg1,
+                          self.svc._state.high_bass_arg2), (-2, 4))
+
+    async def test_light_toggle(self) -> None:
+        await self.svc.do_set_light_enabled(True)
+        self.assertTrue(self.svc._state.light_state.startswith("state=on"))
+        await self.svc.do_set_light_enabled(False)
+        self.assertTrue(self.svc._state.light_state.startswith("state=off"))
+
+    async def test_features_snapshot_accumulates(self) -> None:
+        await self.svc.do_set_high_bass(1, 2)
+        self.assertIn("11", self.svc._state.features_json)
 
 
 if __name__ == "__main__":

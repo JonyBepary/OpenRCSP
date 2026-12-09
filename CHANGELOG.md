@@ -28,6 +28,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   daemon (PROTOCOL.md §26). Existing properties/methods are unchanged.
 - Extension: the new properties and `GetFeatures` are declared in the D-Bus
   proxy XML so the UI can consume them.
+- Daemon: namespaced decoding. SysInfo replies/pushes now dispatch on the
+  namespace byte, so the **music** (`0x01`) and **RTC** (`0x02`) namespaces and
+  **ID3** (`0x00`) metadata reach the state, and `0x33 PublicSettings` replies
+  decode to brightness/flashlight. New additive properties: `MusicTitle`,
+  `MusicArtist`, `MusicAlbum`, `MusicPlaying`, `MusicTime`, `MusicTotal`,
+  `PlayMode`, `RtcVersion`, `AlarmIndex`, `Brightness`, `Flashlight`.
+- Daemon: additive methods `SetHighBass(i,i)` (attribute 11) and
+  `SetLightEnabled(b)` (attribute 7, preserving the last known light state).
+- GUI: "Sound & Light" card (bass/treble sliders, light switch) and a
+  now-playing line in the device status; the refresh path reads the new
+  properties. Extension: now-playing menu item and a Light switch.
+- SDK: `state.state_changes_for_function()` (namespace dispatch),
+  `state.settings_changes()` (0x33), music refresh request, and `Attrs`
+  coverage for the new fields.
 
 ### Changed
 - SDK: opcode names are now vendor-canonical (`CMD_DISCONNECT_CLASSIC_BLUETOOTH`,

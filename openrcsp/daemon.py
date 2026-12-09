@@ -35,6 +35,7 @@ try:  # provided by the SDK reference tables (bump the submodule to enable)
 except ImportError:  # pragma: no cover - older pinned SDK
     def describe_status(code: int) -> str:
         return f"status=0x{code:02X}"
+from openrcsp_sdk import attrs as attrlib
 from openrcsp_sdk import eq as eqmod
 from openrcsp_sdk import state as statemod
 from openrcsp_sdk.jieli_auth import PASS, RESET_AUTH, jieli_auth
@@ -735,6 +736,50 @@ class HocoService(ServiceInterface):
         return self._state.features_json
 
     @dbus_property(PropertyAccess.READ)
+    def MusicTitle(self) -> "s":
+        return self._state.music_title
+
+    @dbus_property(PropertyAccess.READ)
+    def MusicArtist(self) -> "s":
+        return self._state.music_artist
+
+    @dbus_property(PropertyAccess.READ)
+    def MusicAlbum(self) -> "s":
+        return self._state.music_album
+
+    @dbus_property(PropertyAccess.READ)
+    def MusicPlaying(self) -> "b":
+        return self._state.music_playing
+
+    @dbus_property(PropertyAccess.READ)
+    def MusicTime(self) -> "u":
+        return int(self._state.music_time)
+
+    @dbus_property(PropertyAccess.READ)
+    def MusicTotal(self) -> "u":
+        return int(self._state.music_total)
+
+    @dbus_property(PropertyAccess.READ)
+    def PlayMode(self) -> "y":
+        return int(self._state.play_mode)
+
+    @dbus_property(PropertyAccess.READ)
+    def RtcVersion(self) -> "y":
+        return int(self._state.rtc_version)
+
+    @dbus_property(PropertyAccess.READ)
+    def AlarmIndex(self) -> "y":
+        return int(self._state.alarm_index)
+
+    @dbus_property(PropertyAccess.READ)
+    def Brightness(self) -> "y":
+        return int(self._state.brightness) & 0xFF
+
+    @dbus_property(PropertyAccess.READ)
+    def Flashlight(self) -> "b":
+        return self._state.flashlight
+
+    @dbus_property(PropertyAccess.READ)
     def Volume(self) -> "y":
         return self._state.volume
 
@@ -835,6 +880,39 @@ class HocoService(ServiceInterface):
     async def SetVolume(self, value: "y"):
         await self.do_set_volume(int(value))
 
+    async def do_set_high_bass(self, arg1: int, arg2: int) -> None:
+        """Write bass/treble (attribute 11). Reversible; range is not vendor-declared."""
+        self._require_connection()
+        attr = attrlib.high_bass_attr(int(arg1), int(arg2))
+        await self._client.request(
+            CMD_SET_SYS_INFO, set_sysinfo_payload(FUNC_PUBLIC, [attr]))
+        self._apply_attrs([attr])
+
+    async def do_set_light_enabled(self, on: bool) -> None:
+        """Switch the light on/off, preserving the last known light state."""
+        self._require_connection()
+        light = self._state.light
+        if light is None:
+            light = attrlib.default_light(on=bool(on))
+        light.switch_state = 1 if on else 0
+        attr = attrlib.light_attr(light)
+        await self._client.request(
+            CMD_SET_SYS_INFO, set_sysinfo_payload(FUNC_PUBLIC, [attr]))
+        self._apply_attrs([attr])
+
+    def _apply_attrs(self, attrs) -> None:
+        changes = statemod.state_changes_from_attrs(list(attrs), self._state)
+        if changes:
+            self._publish(changes)
+
+    @method()
+    async def SetHighBass(self, arg1: "i", arg2: "i"):
+        await self.do_set_high_bass(int(arg1), int(arg2))
+
+    @method()
+    async def SetLightEnabled(self, on: "b"):
+        await self.do_set_light_enabled(bool(on))
+
     @method()
     async def GetFeatures(self) -> "s":
         """Decoded attribute snapshot (JSON).
@@ -877,6 +955,17 @@ def _attr_name(prop: str) -> str:
         "HighBassArg2": "high_bass_arg2",
         "LightState": "light_state",
         "FeaturesJson": "features_json",
+        "MusicTitle": "music_title",
+        "MusicArtist": "music_artist",
+        "MusicAlbum": "music_album",
+        "MusicPlaying": "music_playing",
+        "MusicTime": "music_time",
+        "MusicTotal": "music_total",
+        "PlayMode": "play_mode",
+        "RtcVersion": "rtc_version",
+        "AlarmIndex": "alarm_index",
+        "Brightness": "brightness",
+        "Flashlight": "flashlight",
     }
     return special.get(prop, prop.lower())
 

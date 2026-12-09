@@ -118,6 +118,21 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+        this._nowPlayingItem = new PopupMenu.PopupMenuItem('Nothing playing');
+        this._nowPlayingItem.setSensitive(false);
+        this._nowPlayingItem.visible = false;
+        this.menu.addMenuItem(this._nowPlayingItem);
+
+        this._lightItem = new PopupMenu.PopupSwitchMenuItem('Light', false);
+        this._lightItem.connectObject('toggled', (_item, state) => {
+            if (!this._syncing)
+                this._call('SetLightEnabled', state);
+        }, this);
+        this._lightItem.visible = false;
+        this.menu.addMenuItem(this._lightItem);
+
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
         this._openItem = new PopupMenu.PopupMenuItem('Open Equalizer & Controls…');
         this._openItem.connectObject('activate', () => this._openApp(), this);
         this.menu.addMenuItem(this._openItem);
@@ -275,6 +290,22 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
                 ? PopupMenu.Ornament.DOT
                 : PopupMenu.Ornament.NONE);
         }
+
+        const title = String(getProp(this._proxy, 'MusicTitle', '') ?? '');
+        const artist = String(getProp(this._proxy, 'MusicArtist', '') ?? '');
+        const playing = Boolean(getProp(this._proxy, 'MusicPlaying', false));
+        if (title) {
+            this._nowPlayingItem.label.text =
+                `${playing ? '▶' : '❙❙'} ${artist ? `${artist} – ` : ''}${title}`;
+            this._nowPlayingItem.visible = true;
+        } else {
+            this._nowPlayingItem.visible = false;
+        }
+
+        const lightText = String(getProp(this._proxy, 'LightState', '') ?? '');
+        const lightOn = lightText.startsWith('state=on') || lightText.startsWith('state=setting');
+        this._lightItem.visible = lightText.length > 0;
+        this._lightItem.setToggleState(lightOn);
 
         this._syncing = false;
     }

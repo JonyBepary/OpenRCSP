@@ -30,6 +30,11 @@ const DBUS_XML = `
     <method name="SetEqGains"><arg name="gains" type="an" direction="in"/></method>
     <method name="SetVolume"><arg name="value" type="y" direction="in"/></method>
     <method name="GetFeatures"><arg name="json" type="s" direction="out"/></method>
+    <method name="SetHighBass">
+      <arg name="arg1" type="i" direction="in"/>
+      <arg name="arg2" type="i" direction="in"/>
+    </method>
+    <method name="SetLightEnabled"><arg name="on" type="b" direction="in"/></method>
     <method name="Refresh"/>
     <method name="Reboot"/>
   </interface>

@@ -20,3 +20,18 @@ All desktop frontends **must** talk to the session D-Bus daemon (`io.github.jony
    shellcheck -x install.sh scripts/*.sh
    ./install.sh --dry-run
    ```
+
+## Daemon D-Bus surface (additive)
+
+The session daemon exposes read-only properties for everything it decodes and a
+small set of reversible setters. Beyond the core ANC/EQ/battery set:
+
+| Kind | Members |
+|---|---|
+| Properties | `HighBassArg1` `i`, `HighBassArg2` `i`, `LightState` `s`, `FeaturesJson` `s`, `MusicTitle`/`MusicArtist`/`MusicAlbum` `s`, `MusicPlaying` `b`, `MusicTime`/`MusicTotal` `u`, `PlayMode`/`RtcVersion`/`AlarmIndex`/`Brightness` `y`, `Flashlight` `b` |
+| Methods | `SetHighBass(i,i)`, `SetLightEnabled(b)`, `GetFeatures() -> s` (JSON snapshot of every decoded attribute) |
+
+`FeaturesJson`/`GetFeatures()` are diagnostics, not a stable contract; the
+properties and the two setters are additive additions to the existing interface
+(no existing member changed). Firmware writing is **not** exposed.
+

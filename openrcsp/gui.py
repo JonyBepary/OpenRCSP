@@ -209,6 +209,12 @@ class HocoClient:
     def set_anc_level(self, level: int) -> None:
         self.call("SetAncLevel", GLib.Variant("(q)", (level,)))
 
+    def set_high_bass(self, arg1: int, arg2: int) -> None:
+        self.call("SetHighBass", GLib.Variant("(ii)", (int(arg1), int(arg2))))
+
+    def set_light_enabled(self, on: bool) -> None:
+        self.call("SetLightEnabled", GLib.Variant("(b)", (bool(on),)))
+
     def set_eq_preset(self, preset: int) -> None:
         self.call("SetEqPreset", GLib.Variant("(y)", (preset,)))
 
@@ -336,6 +342,7 @@ class HocoWindow(Adw.ApplicationWindow):
         self._client = client
         self._syncing = False
         self._anc_debounce = 0
+        self._sound_debounce = 0
         self._eq_debounce = 0
 
         self.set_default_size(820, 620)
@@ -467,6 +474,7 @@ class HocoWindow(Adw.ApplicationWindow):
         self._top_row.append(self._build_anc_card())
 
         root.append(self._top_row)
+        root.append(self._build_sound_card())
         root.append(self._build_eq_card())
 
         clamp = Adw.Clamp()
@@ -479,6 +487,44 @@ class HocoWindow(Adw.ApplicationWindow):
         scroll.set_propagate_natural_height(False)
         scroll.set_child(clamp)
         return scroll
+
+    def _build_sound_card(self) -> Gtk.Widget:
+        """Bass/treble (attribute 11) and the light switch (attribute 7)."""
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.add_css_class("card")
+        card.add_css_class("hoco-card")
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.append(Gtk.Label(label="Sound & Light", xalign=0.0))
+        self._light_label = Gtk.Label(label="Light off", xalign=1.0)
+        self._light_label.add_css_class("dim-label")
+        self._light_label.set_hexpand(True)
+        self._light_label.set_halign(Gtk.Align.END)
+        self._light_switch = Gtk.Switch()
+        self._light_switch.set_valign(Gtk.Align.CENTER)
+        self._light_switch.connect("state-set", self._on_light_toggled)
+        head.append(self._light_label)
+        head.append(self._light_switch)
+        card.append(head)
+
+        self._bass_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -12, 12, 1)
+        self._bass_scale.set_draw_value(True)
+        self._bass_scale.set_hexpand(True)
+        self._bass_scale.connect("value-changed", self._on_bass_scale)
+        bass_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        bass_row.append(Gtk.Label(label="Bass", xalign=0.0, width_chars=5))
+        bass_row.append(self._bass_scale)
+        card.append(bass_row)
+
+        self._treble_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -12, 12, 1)
+        self._treble_scale.set_draw_value(True)
+        self._treble_scale.set_hexpand(True)
+        self._treble_scale.connect("value-changed", self._on_treble_scale)
+        treble_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        treble_row.append(Gtk.Label(label="Treble", xalign=0.0, width_chars=5))
+        treble_row.append(self._treble_scale)
+        card.append(treble_row)
+        return card
 
     def _build_device_card(self) -> Gtk.Widget:
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -702,6 +748,30 @@ class HocoWindow(Adw.ApplicationWindow):
             return
         self._client.set_anc_mode(mode)
 
+    def _on_bass_scale(self, scale: Gtk.Scale) -> None:
+        self._queue_high_bass()
+
+    def _on_treble_scale(self, scale: Gtk.Scale) -> None:
+        self._queue_high_bass()
+
+    def _queue_high_bass(self) -> None:
+        if self._syncing:
+            return
+        if self._sound_debounce:
+            GLib.source_remove(self._sound_debounce)
+        self._sound_debounce = GLib.timeout_add(ANC_DEBOUNCE_MS, self._send_high_bass)
+
+    def _send_high_bass(self) -> bool:
+        self._sound_debounce = 0
+        self._client.set_high_bass(round(self._bass_scale.get_value()),
+                                   round(self._treble_scale.get_value()))
+        return GLib.SOURCE_REMOVE
+
+    def _on_light_toggled(self, _switch, state: bool) -> bool:
+        if not self._syncing:
+            self._client.set_light_enabled(state)
+        return False
+
     def _on_anc_scale(self, scale: Gtk.Scale) -> None:
         if self._syncing:
             return
@@ -835,7 +905,25 @@ class HocoWindow(Adw.ApplicationWindow):
             vol = int(self._client.prop("Volume", 0) or 0)
             preset = int(self._client.prop("EqPreset", 0) or 0)
 
-            self._device_status_label.set_text(f"Connected · Vol {vol}")
+            title = str(self._client.prop("MusicTitle", "") or "")
+            artist = str(self._client.prop("MusicArtist", "") or "")
+            playing = bool(self._client.prop("MusicPlaying", False))
+            status = f"Connected · Vol {vol}"
+            if title:
+                track = f"{artist} – {title}" if artist else title
+                status += f" · {'▶' if playing else '❙❙'} {track}"
+            self._device_status_label.set_text(status)
+
+            hb1 = int(self._client.prop("HighBassArg1", 0) or 0)
+            hb2 = int(self._client.prop("HighBassArg2", 0) or 0)
+            self._bass_scale.set_value(max(-12, min(12, hb1)))
+            self._treble_scale.set_value(max(-12, min(12, hb2)))
+
+            light_text = str(self._client.prop("LightState", "") or "")
+            light_on = light_text.startswith("state=on") or light_text.startswith("state=setting")
+            self._light_switch.set_active(light_on)
+            self._light_label.set_text(f"Light {'on' if light_on else 'off'}"
+                                       + (f" · {light_text.split('mode=')[-1]}" if light_on else ""))
 
             mode_name = dict(ANC_MODES).get(mode, "Off")
             usable = anc_max > 0 and mode != 0
