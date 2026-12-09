@@ -10,8 +10,14 @@ const DBUS_XML = `
   <interface name="io.github.jonybepary.OpenRCSP">
     <property name="Connected"  type="b" access="read"/>
     <property name="DeviceName" type="s" access="read"/>
-    <property name="Battery"    type="y" access="read"/>
-    <property name="Charging"   type="b" access="read"/>
+    <property name="Battery"       type="y" access="read"/>
+    <property name="Charging"      type="b" access="read"/>
+    <property name="LeftBattery"   type="y" access="read"/>
+    <property name="LeftCharging"  type="b" access="read"/>
+    <property name="RightBattery"  type="y" access="read"/>
+    <property name="RightCharging" type="b" access="read"/>
+    <property name="CaseBattery"   type="y" access="read"/>
+    <property name="CaseCharging"  type="b" access="read"/>
     <property name="AncMode"    type="y" access="read"/>
     <property name="AncLevel"   type="q" access="read"/>
     <property name="AncMax"     type="q" access="read"/>

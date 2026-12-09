@@ -49,6 +49,7 @@ from openrcsp_sdk.protocol import (
     ATTR_EQ_PRESET,
     ATTR_VOLUME,
     CMD_DISCONNECT_CLASSIC,
+    CMD_GET_ADV_INFO,
     CMD_GET_SYS_INFO,
     CMD_GET_TARGET_INFO,
     CMD_NOTIFY_ADV_INFO,
@@ -397,8 +398,8 @@ class SimulatedSppClient(AsyncSppClient):
         self._loop = asyncio.get_running_loop()
         log.info("simulated device ready (%s)", self.address)
         if self._on_push is not None:
-            # synthetic 0xC2 NotifyAdvInfo: battery 88 %, charging
-            adv = bytes([2, 0, 0x80 | 88]) + bytes.fromhex("05d680c0e00d")
+            # synthetic 0xC2 NotifyAdvInfo: L=85%, R=80%, Case=60% charging
+            adv = bytes.fromhex("05d680c0e00d2200112233445502") + bytes([85, 80, 0x80 | 60, 0x65])
             self._on_push(Frame(opcode=CMD_NOTIFY_ADV_INFO, is_command=True,
                                 has_response=False, sn=4, payload=adv))
 
@@ -454,6 +455,8 @@ class SimulatedSppClient(AsyncSppClient):
             return Frame(opcode=opcode, is_command=False, has_response=False,
                          status=status, sn=sn, payload=body)
 
+        if opcode == CMD_GET_ADV_INFO:
+            return rsp(bytes([4, 0, 85, 80, 0x80 | 60]))
         if opcode == CMD_GET_TARGET_INFO:
             name = b"HOCO EQ34 Plus ANC"
             ltv = (bytes([2, 0, 0x20])                    # protocol version 2.0
@@ -576,6 +579,14 @@ class HocoService(ServiceInterface):
         if len(frame.payload) > 1:
             self._publish(statemod.state_changes_from_attrs(
                 decode_attrs(frame.payload[1:])))
+        # per-bud L/R/Case battery via 0xC1 GetADVInfo
+        try:
+            adv_frame = await self._client.request(
+                CMD_GET_ADV_INFO, b"\xff\xff\xff\xff", timeout=2.0)
+            if adv_frame.payload:
+                self._publish(statemod.parse_adv_info(adv_frame.payload))
+        except Exception as exc:          # non-fatal: some units only push 0xC2
+            log.debug("GetADVInfo failed: %s", exc)
         # centre frequencies (only needed once, but cheap and keeps them honest)
         if not self._state.eq_freqs:
             try:
@@ -617,6 +628,30 @@ class HocoService(ServiceInterface):
     @dbus_property(PropertyAccess.READ)
     def Charging(self) -> "b":
         return self._state.charging
+
+    @dbus_property(PropertyAccess.READ)
+    def LeftBattery(self) -> "y":
+        return self._state.left_battery
+
+    @dbus_property(PropertyAccess.READ)
+    def LeftCharging(self) -> "b":
+        return self._state.left_charging
+
+    @dbus_property(PropertyAccess.READ)
+    def RightBattery(self) -> "y":
+        return self._state.right_battery
+
+    @dbus_property(PropertyAccess.READ)
+    def RightCharging(self) -> "b":
+        return self._state.right_charging
+
+    @dbus_property(PropertyAccess.READ)
+    def CaseBattery(self) -> "y":
+        return self._state.case_battery
+
+    @dbus_property(PropertyAccess.READ)
+    def CaseCharging(self) -> "b":
+        return self._state.case_charging
 
     @dbus_property(PropertyAccess.READ)
     def AncMode(self) -> "y":
@@ -764,6 +799,12 @@ def _attr_name(prop: str) -> str:
         "DeviceName": "device_name",
         "Battery": "battery",
         "Charging": "charging",
+        "LeftBattery": "left_battery",
+        "LeftCharging": "left_charging",
+        "RightBattery": "right_battery",
+        "RightCharging": "right_charging",
+        "CaseBattery": "case_battery",
+        "CaseCharging": "case_charging",
         "Connected": "connected",
         "Volume": "volume",
     }

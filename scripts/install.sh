@@ -40,7 +40,9 @@ pick_python() {
         "$(command -v python3 || true)"
     )
     for py in "${candidates[@]}"; do
-        [ -n "$py" ] && [ -x "$py" ] || continue
+        if [ -z "$py" ] || [ ! -x "$py" ]; then
+            continue
+        fi
         if "$py" - <<'PY' >/dev/null 2>&1
 import importlib.util as u
 raise SystemExit(0 if (u.find_spec("dbus_next") or u.find_spec("dbus_fast")) else 1)
@@ -66,8 +68,9 @@ if [ "$DO_UNINSTALL" -eq 1 ]; then
     rm -f "$EXT_DIR/$UUID" "$HOME/.local/bin/openrcsp" "$HOME/.local/bin/openrcsp-daemon" \
           "$HOME/.local/bin/openrcsp-gui" "$APPS_DIR/$APP_ID.desktop" \
           "$ICON_DIR/$APP_ID.svg"
-    command -v update-desktop-database >/dev/null 2>&1 && \
+    if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$APPS_DIR" 2>/dev/null || true
+    fi
     say "done — reload GNOME Shell to drop the indicator"
     exit 0
 fi
@@ -124,10 +127,12 @@ say "installing desktop entry & icon -> $APPS_DIR/$APP_ID.desktop"
 mkdir -p "$APPS_DIR" "$ICON_DIR"
 cp "$ROOT/desktop/icons/$APP_ID.svg" "$ICON_DIR/$APP_ID.svg"
 cp "$ROOT/desktop/$APP_ID.desktop" "$APPS_DIR/$APP_ID.desktop"
-command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
-command -v update-desktop-database >/dev/null 2>&1 && \
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS_DIR" 2>/dev/null || true
+fi
 
 say "installing D-Bus activation -> $DBUS_DIR/$APP_ID.service"
 mkdir -p "$DBUS_DIR"

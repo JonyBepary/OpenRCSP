@@ -574,7 +574,24 @@ class HocoWindow(Adw.ApplicationWindow):
             self._title_label.set_text(self._client.prop("DeviceName", "RCSP Earbuds"))
             battery = int(self._client.prop("Battery", 0) or 0)
             charging = bool(self._client.prop("Charging", False))
-            self._battery_label.set_text(f"{battery}%{' ⚡' if charging else ''}")
+            l_pct = int(self._client.prop("LeftBattery", 0) or 0)
+            l_chg = bool(self._client.prop("LeftCharging", False))
+            r_pct = int(self._client.prop("RightBattery", 0) or 0)
+            r_chg = bool(self._client.prop("RightCharging", False))
+            c_pct = int(self._client.prop("CaseBattery", 0) or 0)
+            c_chg = bool(self._client.prop("CaseCharging", False))
+
+            if l_pct > 0 or r_pct > 0:
+                parts = []
+                if l_pct > 0 or l_chg:
+                    parts.append(f"L {l_pct}%{' ⚡' if l_chg else ''}")
+                if r_pct > 0 or r_chg:
+                    parts.append(f"R {r_pct}%{' ⚡' if r_chg else ''}")
+                if c_pct > 0 or c_chg:
+                    parts.append(f"Case {c_pct}%{' ⚡' if c_chg else ''}")
+                self._battery_label.set_text(" · ".join(parts))
+            else:
+                self._battery_label.set_text(f"{battery}%{' ⚡' if charging else ''}")
 
             anc_max = int(self._client.prop("AncMax", 0) or 0)
             mode = int(self._client.prop("AncMode", 0) or 0)

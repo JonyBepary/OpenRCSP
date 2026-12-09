@@ -228,6 +228,12 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
         const name = getProp(this._proxy, 'DeviceName', 'RCSP Earbuds');
         const battery = Number(getProp(this._proxy, 'Battery', 0));
         const charging = Boolean(getProp(this._proxy, 'Charging', false));
+        const lPct = Number(getProp(this._proxy, 'LeftBattery', 0));
+        const lChg = Boolean(getProp(this._proxy, 'LeftCharging', false));
+        const rPct = Number(getProp(this._proxy, 'RightBattery', 0));
+        const rChg = Boolean(getProp(this._proxy, 'RightCharging', false));
+        const cPct = Number(getProp(this._proxy, 'CaseBattery', 0));
+        const cChg = Boolean(getProp(this._proxy, 'CaseCharging', false));
         const mode = Number(getProp(this._proxy, 'AncMode', 0));
         const ancMax = Number(getProp(this._proxy, 'AncMax', 0));
         const ancLevel = Number(getProp(this._proxy, 'AncLevel', 0));
@@ -237,11 +243,25 @@ class OpenRcspSlider extends QuickSettings.QuickSlider {
         const pct = ancMax > 0 ? Math.round(Math.min(1, Math.max(0, ancLevel / ancMax)) * 100) : 0;
         const modeIcon = this._modeIcons.get(mode) ?? this._modeIcons.get(0);
 
+        let batteryText;
+        if (lPct > 0 || rPct > 0) {
+            const parts = [];
+            if (lPct > 0 || lChg)
+                parts.push(`L ${lPct}%${lChg ? '⚡' : ''}`);
+            if (rPct > 0 || rChg)
+                parts.push(`R ${rPct}%${rChg ? '⚡' : ''}`);
+            if (cPct > 0 || cChg)
+                parts.push(`Case ${cPct}%${cChg ? '⚡' : ''}`);
+            batteryText = parts.join(' · ');
+        } else {
+            batteryText = `${battery}%${charging ? ' ⚡' : ''}`;
+        }
+
         this._icon.gicon = modeIcon;
         this.menu.setHeader(
             modeIcon,
             name,
-            `${modeLabel}${mode !== 0 ? ` ${pct}%` : ''} · ${battery}%${charging ? ' ⚡' : ''} · EQ: ${EQ_PRESETS[eqPreset] ?? 'Custom'}`
+            `${modeLabel}${mode !== 0 ? ` ${pct}%` : ''} · ${batteryText} · EQ: ${EQ_PRESETS[eqPreset] ?? 'Custom'}`
         );
 
         this.slider.reactive = true;

@@ -2,6 +2,12 @@
 
 Thank you for helping grow JieLi RCSP earbud support on Linux!
 
+Before opening a PR, read:
+- **[AGENTS.md](AGENTS.md)** — Repo boundaries (`OpenRCSP` vs `OpenRCSP-SDK`), hardware invariants, and pre-PR checks.
+- **[docs/ADDING_A_DEVICE.md](docs/ADDING_A_DEVICE.md)** — Adding a new earbud model or JieLi chipset quirk.
+- **[docs/ADDING_A_PLATFORM.md](docs/ADDING_A_PLATFORM.md)** — Adding a new desktop frontend or Linux distro to `install.sh`.
+- **[sdk/skills/openrcsp-sdk/SKILL.md](sdk/skills/openrcsp-sdk/SKILL.md)** — SDK module map and Rust porting playbook.
+
 ## Running Local Checks
 
 1. **SDK & App unit tests** (no Bluetooth hardware needed):

@@ -34,10 +34,13 @@ from openrcsp_sdk.protocol import (
 
 class AdvPushTests(unittest.TestCase):
     def test_captured_notify_adv_info(self) -> None:
-        # real payload from the HOCO EQ34 (PROTOCOL.md §8.2)
-        payload = bytes.fromhex("05d680c0e00d2226f6a30b4f1802605e0065")
+        # real payload structure from HOCO EQ34 (PROTOCOL.md §8.2), anonymized MAC
+        payload = bytes.fromhex("05d680c0e00d2200112233445502605e0065")
         changes = S.parse_adv_push(payload)
-        self.assertEqual(changes["Battery"], 100)     # 0x65 & 0x7f = 101 -> clamp 100
+        self.assertEqual(changes["LeftBattery"], 96)
+        self.assertEqual(changes["RightBattery"], 94)
+        self.assertEqual(changes["CaseBattery"], 0)
+        self.assertEqual(changes["Battery"], 94)      # min(96, 94)
         self.assertFalse(changes["Charging"])         # bit7 clear
 
     def test_charging_bit(self) -> None:
@@ -110,8 +113,10 @@ class ClampTests(unittest.TestCase):
     def test_state_dbus_dict_keys(self) -> None:
         keys = set(S.DeviceState().as_dbus())
         self.assertEqual(keys, {
-            "Connected", "DeviceName", "Battery", "Charging", "AncMode",
-            "AncLevel", "AncMax", "EqPreset", "EqGains", "EqFreqs", "Volume",
+            "Connected", "DeviceName", "Battery", "Charging",
+            "LeftBattery", "LeftCharging", "RightBattery", "RightCharging",
+            "CaseBattery", "CaseCharging",
+            "AncMode", "AncLevel", "AncMax", "EqPreset", "EqGains", "EqFreqs", "Volume",
         })
 
 
@@ -231,8 +236,12 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         st = self.svc._state
         self.assertTrue(st.connected)
         self.assertEqual(st.device_name, "HOCO EQ34 Plus ANC")
-        self.assertEqual(st.battery, 88)
-        self.assertTrue(st.charging)
+        self.assertEqual(st.left_battery, 85)
+        self.assertEqual(st.right_battery, 80)
+        self.assertEqual(st.case_battery, 60)
+        self.assertTrue(st.case_charging)
+        self.assertEqual(st.battery, 80)
+        self.assertFalse(st.charging)
         self.assertEqual(st.anc_max, 6)
         self.assertEqual(st.anc_mode, 1)
 
