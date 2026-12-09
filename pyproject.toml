@@ -22,3 +22,6 @@ openrcsp-gui = "openrcsp.gui:main"
 
 [tool.setuptools]
 packages = ["openrcsp", "openrcsp.tests"]
+
+[tool.setuptools.package-data]
+openrcsp = ["assets/*.svg"]
