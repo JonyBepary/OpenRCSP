@@ -29,6 +29,7 @@ const DBUS_XML = `
     <method name="SetEqPreset"><arg name="preset" type="y" direction="in"/></method>
     <method name="SetEqGains"><arg name="gains" type="an" direction="in"/></method>
     <method name="SetVolume"><arg name="value" type="y" direction="in"/></method>
+    <method name="GetFeatures"><arg name="json" type="s" direction="out"/></method>
     <method name="Refresh"/>
     <method name="Reboot"/>
   </interface>

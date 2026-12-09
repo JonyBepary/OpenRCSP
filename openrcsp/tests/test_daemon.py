@@ -12,6 +12,7 @@ import struct
 import unittest
 from unittest import mock
 
+from openrcsp_sdk import protocol as P
 from openrcsp_sdk import qcy_jl_new as Q
 from openrcsp_sdk import state as S
 from openrcsp_sdk.protocol import (
@@ -126,6 +127,8 @@ class ClampTests(unittest.TestCase):
             "LeftBattery", "LeftCharging", "RightBattery", "RightCharging",
             "CaseBattery", "CaseCharging",
             "AncMode", "AncLevel", "AncMax", "EqPreset", "EqGains", "EqFreqs", "Volume",
+            # additive: attribute parity (PROTOCOL.md §26)
+            "HighBassArg1", "HighBassArg2", "LightState", "FeaturesJson",
         })
 
 
@@ -364,7 +367,7 @@ class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
                     )
                     return rsp(ltv)
 
-                if opcode == CMD_CUSTOM:
+                if opcode == getattr(P, "CMD_EXTRA_CUSTOM", CMD_CUSTOM):
                     if len(payload) >= 3 and payload[:2] == b"\xfe\x01":
                         cid = payload[2]
                         if cid == Q.QCY_CMD_BATTERY:

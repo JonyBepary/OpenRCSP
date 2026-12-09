@@ -30,6 +30,11 @@ import time
 from typing import Dict, List, Optional, Tuple
 
 from openrcsp_sdk import dialect as dialectmod
+try:  # provided by the SDK reference tables (bump the submodule to enable)
+    from openrcsp_sdk.reference import describe_status
+except ImportError:  # pragma: no cover - older pinned SDK
+    def describe_status(code: int) -> str:
+        return f"status=0x{code:02X}"
 from openrcsp_sdk import eq as eqmod
 from openrcsp_sdk import state as statemod
 from openrcsp_sdk.jieli_auth import PASS, RESET_AUTH, jieli_auth
@@ -287,7 +292,7 @@ class AsyncSppClient:
             finally:
                 self._pending.pop((opcode, sn), None)
         if frame.status:
-            raise RuntimeError(f"RCSP 0x{opcode:02X} failed: status=0x{frame.status:02X}")
+            raise RuntimeError(f"RCSP 0x{opcode:02X} failed: {describe_status(frame.status)}")
         return frame
 
     async def handshake(self, timeout: float = 3.0) -> Dict[int, bytes]:
@@ -400,7 +405,7 @@ class AsyncL2capClient:
             finally:
                 self._pending.pop((opcode, sn), None)
         if frame.status:
-            raise RuntimeError(f"RCSP 0x{opcode:02X} failed: status=0x{frame.status:02X}")
+            raise RuntimeError(f"RCSP 0x{opcode:02X} failed: {describe_status(frame.status)}")
         return frame
 
     async def handshake(self, timeout: float = 3.0) -> Dict[int, bytes]:
@@ -714,6 +719,22 @@ class HocoService(ServiceInterface):
         return list(self._state.eq_freqs) or list(eqmod.DEFAULT_FREQS)
 
     @dbus_property(PropertyAccess.READ)
+    def HighBassArg1(self) -> "i":
+        return self._state.high_bass_arg1
+
+    @dbus_property(PropertyAccess.READ)
+    def HighBassArg2(self) -> "i":
+        return self._state.high_bass_arg2
+
+    @dbus_property(PropertyAccess.READ)
+    def LightState(self) -> "s":
+        return self._state.light_state
+
+    @dbus_property(PropertyAccess.READ)
+    def FeaturesJson(self) -> "s":
+        return self._state.features_json
+
+    @dbus_property(PropertyAccess.READ)
     def Volume(self) -> "y":
         return self._state.volume
 
@@ -815,6 +836,15 @@ class HocoService(ServiceInterface):
         await self.do_set_volume(int(value))
 
     @method()
+    async def GetFeatures(self) -> "s":
+        """Decoded attribute snapshot (JSON).
+
+        Additive helper for UIs/tools: maps attribute id -> description for every
+        attribute decoded this session (PROTOCOL.md §26).  Not a stable contract.
+        """
+        return self._state.features_json
+
+    @method()
     async def Refresh(self):
         await self.do_refresh()
 
@@ -843,6 +873,10 @@ def _attr_name(prop: str) -> str:
         "CaseCharging": "case_charging",
         "Connected": "connected",
         "Volume": "volume",
+        "HighBassArg1": "high_bass_arg1",
+        "HighBassArg2": "high_bass_arg2",
+        "LightState": "light_state",
+        "FeaturesJson": "features_json",
     }
     return special.get(prop, prop.lower())
 
