@@ -16,7 +16,8 @@ This repository contains the Linux desktop application (`openrcsp-gui`), session
    - Do not break simultaneous A2DP audio + kernel `BTPROTO_RFCOMM` ch 1 on verified devices.
    - Never send `0x06 01` (`RESET_AUTH`) after `RcspAuth` completes.
    - Never hard-code `AncMax` or gate features on `FunctionInfo.functionMask` (can be `0x00000000`).
-   - Keep `OpenRCSP-SDK` core (`protocol.py`, `jieli_auth.py`, `eq.py`, `state.py`) pure Python stdlib.
+   - Keep `OpenRCSP-SDK` core (`protocol.py`, `jieli_auth.py`, `eq.py`, `state.py`, `dialect.py`) pure Python stdlib.
+   - New chipsets/dialects must implement `RcspDialect` + `register_dialect()` in `OpenRCSP-SDK` (never add vendor `if/else` hacks in `daemon.py` or `gui.py`), preserve `DefaultRcspDialect`, and block destructive writes by default.
 4. **D-Bus & GNOME EGO stability:**
    - Treat `io.github.jonybepary.OpenRCSP` D-Bus properties/methods as a stable contract (additive changes only in minor releases).
    - Keep `gnome-extension/` 100% pure GJS (`Gio.DBusProxy`, ESM `constructor()`, `connectObject()`/`disconnectObject()`, zero bundled Python/binaries) so it stays compliant with `extensions.gnome.org` review rules.

@@ -37,6 +37,7 @@ Check:
 ## Step 3: Where to Open Your PR
 
 - **Works out of the box:** Open a PR directly in **`OpenRCSP`** adding your device row to [`SUPPORTED_DEVICES.md`](../SUPPORTED_DEVICES.md).
-- **Needs chipset-specific quirk** (different RFCOMM channel, BLE-only auth, 5-band EQ, different `0xC2` battery layout):
-  1. Open a PR in **`OpenRCSP-SDK`** adding a keyed chipset/quirk entry, unit tests, and deterministic hex test vectors in `spec/test_vectors.json`.
-  2. Open a follow-up PR in **`OpenRCSP`** bumping the `sdk/` submodule and updating `SUPPORTED_DEVICES.md`.
+- **Needs chipset-specific quirk** (different RFCOMM channel, `0xFF CMD_CUSTOM` tunnel, BLE-only auth, 5-band EQ, different `0xC2` battery layout):
+  1. Open a PR in **`OpenRCSP-SDK`** implementing an `RcspDialect` subclass in `openrcsp_sdk/` (`register_dialect()`), keeping `DefaultRcspDialect` untouched, blocking destructive writes (factory reset / clear pairing / rename) by default, and emitting normalized `DeviceState` keys.
+  2. Add unit tests + deterministic `GetTargetInfo` and command/response hex test vectors in `spec/test_vectors.json`.
+  3. Open a follow-up PR in **`OpenRCSP`** bumping the `sdk/` submodule and updating `SUPPORTED_DEVICES.md` (zero vendor `if/else` hacks in `daemon.py` or `gui.py`).

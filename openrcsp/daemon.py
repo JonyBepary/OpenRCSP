@@ -29,6 +29,7 @@ import struct
 import time
 from typing import Dict, List, Optional, Tuple
 
+from openrcsp_sdk import dialect as dialectmod
 from openrcsp_sdk import eq as eqmod
 from openrcsp_sdk import state as statemod
 from openrcsp_sdk.jieli_auth import PASS, RESET_AUTH, jieli_auth
@@ -515,6 +516,7 @@ class HocoService(ServiceInterface):
         self.transport = "simulate" if simulate else transport
         self._client = cls(address, on_push=self._handle_push,
                            on_disconnect=self._handle_disconnect)
+        self._dialect = dialectmod.select_dialect({})
         self._attaching = False
         self.audio_suspended = False
 
@@ -534,11 +536,9 @@ class HocoService(ServiceInterface):
             self.emit_properties_changed(dirty)
 
     def _handle_push(self, frame: Frame) -> None:
-        if frame.opcode == CMD_NOTIFY_ADV_INFO:
-            self._publish(statemod.parse_adv_push(frame.payload))
-        elif frame.opcode == CMD_UPDATE_SYS_INFO and len(frame.payload) > 1:
-            self._publish(statemod.state_changes_from_attrs(
-                decode_attrs(frame.payload[1:])))
+        changes = self._dialect.decode_push(frame, self._state)
+        if changes:
+            self._publish(changes)
 
     def _handle_disconnect(self, reason: str) -> None:
         log.info("device disconnected: %s", reason)
@@ -553,6 +553,7 @@ class HocoService(ServiceInterface):
         try:
             await self._client.connect()
             info = await self._client.handshake()
+            self._dialect = dialectmod.select_dialect(info)
             changes: Dict[str, object] = {"Connected": True}
             name = info.get(16)
             if name:
@@ -572,44 +573,40 @@ class HocoService(ServiceInterface):
             self.audio_suspended = False
             log.info("audio profiles restored")
 
+    async def _send_dialect_requests(
+        self, reqs: List[dialectmod.RcspRequest], *, decode: bool = True
+    ) -> None:
+        for req in reqs:
+            if not req.has_response:
+                self._client._send_raw(req.opcode, req.payload, has_response=False)
+                continue
+            frame = await self._client.request(
+                req.opcode, req.payload, timeout=req.timeout
+            )
+            if decode and frame.payload:
+                changes = self._dialect.decode_response(
+                    req.opcode, frame.payload, self._state
+                )
+                if changes:
+                    self._publish(changes)
+
     async def refresh_state(self) -> None:
-        mask = mask_for(ATTR_CURRENT_NOISE_MODE, ATTR_EQ, ATTR_VOLUME)
-        frame = await self._client.request(
-            CMD_GET_SYS_INFO, get_sysinfo_payload(FUNC_PUBLIC, mask))
-        if len(frame.payload) > 1:
-            self._publish(statemod.state_changes_from_attrs(
-                decode_attrs(frame.payload[1:])))
-        # per-bud L/R/Case battery via 0xC1 GetADVInfo
-        try:
-            adv_frame = await self._client.request(
-                CMD_GET_ADV_INFO, b"\xff\xff\xff\xff", timeout=2.0)
-            if adv_frame.payload:
-                self._publish(statemod.parse_adv_info(adv_frame.payload))
-        except Exception as exc:          # non-fatal: some units only push 0xC2
-            log.debug("GetADVInfo failed: %s", exc)
-        # centre frequencies (only needed once, but cheap and keeps them honest)
-        if not self._state.eq_freqs:
+        reqs = self._dialect.build_refresh_requests(self._state)
+        if not reqs:
+            return
+        # First request is the primary state read; subsequent ones (ADV/freqs) are best-effort.
+        await self._send_dialect_requests(reqs[:1], decode=True)
+        for req in reqs[1:]:
             try:
-                frame = await self._client.request(
-                    CMD_GET_SYS_INFO,
-                    get_sysinfo_payload(FUNC_PUBLIC, mask_for(ATTR_EQ_PRESET)),
-                    timeout=3.0)
-                if len(frame.payload) > 1:
-                    self._publish(statemod.state_changes_from_attrs(
-                        decode_attrs(frame.payload[1:])))
-            except Exception as exc:      # non-fatal: fall back to defaults
-                log.debug("preset/freq read failed: %s", exc)
+                await self._send_dialect_requests([req], decode=True)
+            except Exception as exc:
+                log.debug("optional refresh request 0x%02X failed: %s", req.opcode, exc)
 
     async def _ensure_anc_state(self) -> None:
         """Read the current VoiceMode first so max/level values survive a write."""
-        if self._state.anc_max > 0:
-            return
-        frame = await self._client.request(
-            CMD_GET_SYS_INFO,
-            get_sysinfo_payload(FUNC_PUBLIC, mask_for(ATTR_CURRENT_NOISE_MODE)))
-        if len(frame.payload) > 1:
-            self._publish(statemod.state_changes_from_attrs(
-                decode_attrs(frame.payload[1:])))
+        reqs = self._dialect.build_ensure_anc_requests(self._state)
+        if reqs:
+            await self._send_dialect_requests(reqs, decode=True)
 
     # -- Properties (read-only) -------------------------------------------
 
@@ -684,13 +681,13 @@ class HocoService(ServiceInterface):
     # -- Method implementations (plain async, reusable/testable) -----------
 
     async def do_set_anc(self, mode: int, level: int) -> None:
-        """Set ANC mode and strength in a single RCSP VoiceMode packet."""
+        """Set ANC mode and strength via the active dialect."""
         self._require_connection()
         await self._ensure_anc_state()
-        vm = statemod.build_voice_mode(self._state, mode=int(mode), level=int(level))
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_CURRENT_NOISE_MODE, vm.encode())]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_anc(int(mode), int(level), self._state),
+            decode=False,
+        )
         self._publish({
             "AncMode": int(mode),
             "AncLevel": statemod.clamp_anc_level(int(level), self._state.anc_max),
@@ -699,45 +696,45 @@ class HocoService(ServiceInterface):
     async def do_set_anc_mode(self, mode: int) -> None:
         self._require_connection()
         await self._ensure_anc_state()
-        vm = statemod.build_voice_mode(self._state, mode=int(mode))
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_CURRENT_NOISE_MODE, vm.encode())]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_anc(int(mode), None, self._state),
+            decode=False,
+        )
         self._publish({"AncMode": int(mode)})
 
     async def do_set_anc_level(self, level: int) -> None:
         self._require_connection()
         await self._ensure_anc_state()
-        vm = statemod.build_voice_mode(self._state, level=int(level))
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_CURRENT_NOISE_MODE, vm.encode())]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_anc(self._state.anc_mode, int(level), self._state),
+            decode=False,
+        )
         self._publish({"AncLevel": statemod.clamp_anc_level(int(level), self._state.anc_max)})
 
     async def do_set_eq_preset(self, preset: int) -> None:
         self._require_connection()
-        gains = eqmod.preset_gains(int(preset))
-        value = EqValue(mode=int(preset), dynamic=False, gains=gains)
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_EQ, value.encode())]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_eq_preset(int(preset), self._state),
+            decode=False,
+        )
         self._publish({"EqPreset": int(preset)})
 
     async def do_set_eq_gains(self, gains: List[int]) -> None:
         """Custom 10-band EQ: static mode 9 is the slot that persists gains."""
         self._require_connection()
         clamped = eqmod.clamp_gains([int(g) for g in gains])
-        value = EqValue(mode=9, dynamic=False, gains=clamped)
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_EQ, value.encode())]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_eq_gains(clamped, self._state),
+            decode=False,
+        )
         self._publish({"EqPreset": 9, "EqGains": clamped})
 
     async def do_set_volume(self, value: int) -> None:
         self._require_connection()
-        await self._client.request(
-            CMD_SET_SYS_INFO,
-            set_sysinfo_payload(FUNC_PUBLIC, [Attr(ATTR_VOLUME, bytes([int(value) & 0xFF]))]))
+        await self._send_dialect_requests(
+            self._dialect.build_set_volume(int(value), self._state),
+            decode=False,
+        )
         self._publish({"Volume": int(value)})
 
     def _require_connection(self) -> None:
