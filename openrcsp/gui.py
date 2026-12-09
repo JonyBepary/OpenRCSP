@@ -13,7 +13,6 @@ Requires PyGObject with GTK 4 and Adw 1 (system python3 on Ubuntu).
 
 from __future__ import annotations
 
-import json
 import math
 import sys
 from pathlib import Path
@@ -416,6 +415,7 @@ class HocoWindow(Adw.ApplicationWindow):
         header.set_title_widget(title_box)
 
         menu = Gio.Menu()
+        menu.append("Sound & Light…", "win.sound_light")
         menu.append("Device Info…", "win.device_info")
         menu.append("Reboot Earbuds", "win.reboot")
         menu.append("About OpenRCSP", "win.about")
@@ -432,6 +432,7 @@ class HocoWindow(Adw.ApplicationWindow):
 
         for name, cb in (
             ("refresh", lambda *_: self._client.refresh()),
+            ("sound_light", self._show_sound_light),
             ("device_info", self._show_device_info),
             ("reboot", lambda *_: self._client.reboot()),
             ("about", self._show_about),
@@ -449,6 +450,41 @@ class HocoWindow(Adw.ApplicationWindow):
         bp = Adw.Breakpoint.new(cond)
         bp.add_setter(self._top_row, "orientation", Gtk.Orientation.VERTICAL)
         self.add_breakpoint(bp)
+
+    def _show_sound_light(self) -> None:
+        card = self._build_sound_card()
+        hb1 = int(self._client.prop("HighBassArg1", 0) or 0)
+        hb2 = int(self._client.prop("HighBassArg2", 0) or 0)
+        self._syncing = True
+        try:
+            self._bass_scale.set_value(max(-12, min(12, hb1)))
+            self._treble_scale.set_value(max(-12, min(12, hb2)))
+            light_text = str(self._client.prop("LightState", "") or "")
+            light_on = light_text.startswith("state=on") or light_text.startswith("state=setting")
+            self._light_switch.set_active(light_on)
+            self._light_label.set_text(
+                f"Light {'on' if light_on else 'off'}"
+                + (f" · {light_text.split('mode=')[-1]}" if light_on else "")
+            )
+        finally:
+            self._syncing = False
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(12)
+        box.set_margin_bottom(14)
+        box.set_margin_start(14)
+        box.set_margin_end(14)
+        box.append(card)
+
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar())
+        tv.set_content(box)
+
+        dlg = Adw.Dialog()
+        dlg.set_title("Sound & Light")
+        dlg.set_content_width(380)
+        dlg.set_child(tv)
+        dlg.present(self)
 
     def _show_device_info(self) -> None:
         name = str(self._client.prop("DeviceName", "OpenRCSP"))
@@ -522,11 +558,7 @@ class HocoWindow(Adw.ApplicationWindow):
         self._top_row.append(self._build_device_card())
         self._top_row.append(self._build_anc_card())
 
-        self._sound_card = self._build_sound_card()
-        self._sound_card.set_visible(False)
-
         root.append(self._top_row)
-        root.append(self._sound_card)
         root.append(self._build_eq_card())
 
         clamp = Adw.Clamp()
@@ -986,25 +1018,6 @@ class HocoWindow(Adw.ApplicationWindow):
                 track = f"{artist} – {title}" if artist else title
                 status += f" · {'▶' if playing else '❙❙'} {track}"
             self._device_status_label.set_text(status)
-
-            features_raw = str(self._client.prop("FeaturesJson", "{}") or "{}")
-            try:
-                features = json.loads(features_raw)
-            except ValueError:
-                features = {}
-            has_sound_light = any(k in features for k in ("7", "11"))
-            self._sound_card.set_visible(has_sound_light)
-            if has_sound_light:
-                hb1 = int(self._client.prop("HighBassArg1", 0) or 0)
-                hb2 = int(self._client.prop("HighBassArg2", 0) or 0)
-                self._bass_scale.set_value(max(-12, min(12, hb1)))
-                self._treble_scale.set_value(max(-12, min(12, hb2)))
-
-                light_text = str(self._client.prop("LightState", "") or "")
-                light_on = light_text.startswith("state=on") or light_text.startswith("state=setting")
-                self._light_switch.set_active(light_on)
-                self._light_label.set_text(f"Light {'on' if light_on else 'off'}"
-                                           + (f" · {light_text.split('mode=')[-1]}" if light_on else ""))
 
             mode_name = dict(ANC_MODES).get(mode, "Off")
             usable = anc_max > 0 and mode != 0

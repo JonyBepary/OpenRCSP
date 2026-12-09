@@ -608,7 +608,8 @@ class HocoService(ServiceInterface):
                     f"Dialect {self._dialect.name!r} requires RcspAuth, "
                     "but authentication did not complete"
                 )
-            changes: Dict[str, object] = {"Connected": True}
+            self._state.features.clear()
+            changes: Dict[str, object] = {"Connected": True, "FeaturesJson": "{}"}
             name = info.get(16)
             if name:
                 changes["DeviceName"] = name.decode("utf-8", "replace").strip("\x00")
