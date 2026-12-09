@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -48,44 +49,70 @@ ANC_DEBOUNCE_MS = 350
 EQ_DEBOUNCE_MS = 250
 
 CSS = b"""
-.hoco-battery-pill {
-    font-weight: 700;
-    font-size: 0.82em;
-    font-feature-settings: "tnum";
-    padding: 2px 9px;
+.hoco-conn-dot {
+    min-width: 8px;
+    min-height: 8px;
     border-radius: 999px;
-    background-color: alpha(@accent_bg_color, 0.16);
-    color: @accent_color;
+    background-color: alpha(@window_fg_color, 0.25);
 }
-.hoco-curve {
-    background-color: alpha(currentColor, 0.035);
-    border-radius: 10px;
+.hoco-conn-dot.connected {
+    background-color: #2ec27e;
 }
-.hoco-band-readout {
-    font-feature-settings: "tnum";
-    font-size: 0.78em;
-    font-weight: 600;
-    opacity: 0.85;
-}
-.hoco-pct-readout {
-    font-feature-settings: "tnum";
-    font-weight: 600;
-    min-width: 3.4em;
+.hoco-card {
+    padding: 14px;
 }
 .hoco-bud-pill {
+    font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum";
     font-weight: 700;
     font-size: 0.85em;
-    padding: 3px 10px;
+    padding: 2px 9px;
     border-radius: 999px;
-    background-color: alpha(currentColor, 0.08);
+    background-color: alpha(@window_fg_color, 0.08);
 }
 .hoco-bud-bar trough {
-    min-height: 4px;
+    min-height: 5px;
     border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.12);
 }
 .hoco-bud-bar block.filled {
     border-radius: 999px;
+    background-color: @accent_bg_color;
+    border-color: @accent_bg_color;
+}
+.hoco-mode-btn {
+    font-weight: 600;
+}
+.hoco-mode-btn.hoco-mode-active {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+}
+.hoco-dimmed {
+    opacity: 0.45;
+}
+.hoco-curve {
+    background-color: alpha(@window_fg_color, 0.035);
+    border-radius: 10px;
+}
+.hoco-band-readout {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    font-size: 0.78em;
+    font-weight: 600;
+    opacity: 0.75;
+}
+.hoco-band-readout.hoco-band-active {
+    color: @accent_color;
+    opacity: 1.0;
+}
+.hoco-band-scale.hoco-band-active highlight {
+    background-color: @accent_bg_color;
+}
+.hoco-pct-readout {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    font-weight: 600;
+    min-width: 3.4em;
 }
 """
 
@@ -202,7 +229,7 @@ class Curve(Gtk.DrawingArea):
         super().__init__()
         self._gains: List[int] = [0] * eqmod.EQ_BANDS
         self._freqs: List[int] = list(eqmod.DEFAULT_FREQS)
-        self.set_content_height(96)
+        self.set_content_height(114)
         self.set_hexpand(True)
         self.add_css_class("hoco-curve")
         self.set_draw_func(self._draw)
@@ -231,7 +258,7 @@ class Curve(Gtk.DrawingArea):
         if not ok:
             accent = fg
 
-        # subtle horizontal ±6 dB guides + 0 dB center line
+        # subtle horizontal ±6 dB guides + dashed 0 dB centerline + left dB labels
         cr.set_line_width(1.0)
         for db in (-6.0, 6.0):
             y = self._y(db, height)
@@ -242,35 +269,49 @@ class Curve(Gtk.DrawingArea):
 
         for hz in (20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000):
             x = self._x(hz, width)
-            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.14)
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.12)
             cr.move_to(x, 0)
             cr.line_to(x, height)
             cr.stroke()
 
         zero_y = height / 2.0
-        cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.32)
+        cr.save()
+        cr.set_dash([4.0, 4.0])
+        cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.30)
         cr.move_to(0, zero_y)
         cr.line_to(width, zero_y)
         cr.stroke()
+        cr.restore()
+
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(9.5)
+        cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.45)
+        for label, y_pos in (("+12", 11.0), ("0", zero_y - 3.0), ("-12", height - 4.0)):
+            cr.move_to(6.0, y_pos)
+            cr.show_text(label)
 
         points = eqmod.curve_db(self._gains, self._freqs, points=[
             20.0 * (20000.0 / 20.0) ** (i / 96.0) for i in range(97)
         ])
         coords = [(self._x(hz, width), self._y(db, height)) for hz, db in points]
 
-        # translucent fill between curve and 0 dB line
+        # vertical alpha gradient fill down to 0 dB baseline
         if coords:
+            grad = cairo.LinearGradient(0, 0, 0, height)
+            grad.add_color_stop_rgba(0.0, accent.red, accent.green, accent.blue, 0.28)
+            grad.add_color_stop_rgba(0.5, accent.red, accent.green, accent.blue, 0.08)
+            grad.add_color_stop_rgba(1.0, accent.red, accent.green, accent.blue, 0.22)
             cr.move_to(coords[0][0], zero_y)
             for x, y in coords:
                 cr.line_to(x, y)
             cr.line_to(coords[-1][0], zero_y)
             cr.close_path()
-            cr.set_source_rgba(accent.red, accent.green, accent.blue, 0.18)
+            cr.set_source(grad)
             cr.fill()
 
         # main curve stroke
         cr.set_source_rgba(accent.red, accent.green, accent.blue, 0.96)
-        cr.set_line_width(2.4)
+        cr.set_line_width(2.2)
         for idx, (x, y) in enumerate(coords):
             if idx == 0:
                 cr.move_to(x, y)
@@ -294,13 +335,14 @@ class HocoWindow(Adw.ApplicationWindow):
         self._anc_debounce = 0
         self._eq_debounce = 0
 
-        self.set_default_size(640, 780)
-        self.set_size_request(360, 420)
+        self.set_default_size(780, 620)
+        self.set_size_request(520, 520)
         self.set_title("OpenRCSP")
         self.set_icon_name("io.github.jonybepary.OpenRCSP")
 
         self._build_header()
         self._build_body()
+        self._install_breakpoint()
 
         self._client._on_change = self._sync
         self._sync()
@@ -310,20 +352,23 @@ class HocoWindow(Adw.ApplicationWindow):
     def _build_header(self) -> None:
         header = Adw.HeaderBar()
 
+        self._conn_dot = Gtk.Box()
+        self._conn_dot.add_css_class("hoco-conn-dot")
+        self._conn_dot.set_valign(Gtk.Align.CENTER)
+
         self._title_label = Gtk.Label(label="OpenRCSP")
         self._title_label.add_css_class("title-4")
-        self._battery_label = Gtk.Label(label="")
-        self._battery_label.add_css_class("hoco-battery-pill")
 
         title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         title_box.set_valign(Gtk.Align.CENTER)
+        title_box.append(self._conn_dot)
         title_box.append(self._title_label)
-        title_box.append(self._battery_label)
         header.set_title_widget(title_box)
 
         menu = Gio.Menu()
-        menu.append("Refresh", "win.refresh")
-        menu.append("Reboot earbuds", "win.reboot")
+        menu.append("Device Info…", "win.device_info")
+        menu.append("Reboot Earbuds", "win.reboot")
+        menu.append("About OpenRCSP", "win.about")
         menu_button = Gtk.MenuButton()
         menu_button.set_icon_name("open-menu-symbolic")
         menu_button.set_menu_model(menu)
@@ -335,8 +380,12 @@ class HocoWindow(Adw.ApplicationWindow):
         refresh_button.connect("clicked", lambda *_: self._client.refresh())
         header.pack_start(refresh_button)
 
-        for name, cb in (("refresh", lambda *_: self._client.refresh()),
-                         ("reboot", lambda *_: self._client.reboot())):
+        for name, cb in (
+            ("refresh", lambda *_: self._client.refresh()),
+            ("device_info", self._show_device_info),
+            ("reboot", lambda *_: self._client.reboot()),
+            ("about", self._show_about),
+        ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, fn=cb: fn())
             self.add_action(action)
@@ -344,6 +393,38 @@ class HocoWindow(Adw.ApplicationWindow):
         self._toolbar = Adw.ToolbarView()
         self._toolbar.add_top_bar(header)
         self.set_content(self._toolbar)
+
+    def _install_breakpoint(self) -> None:
+        cond = Adw.BreakpointCondition.parse("max-width: 660sp")
+        bp = Adw.Breakpoint.new(cond)
+        bp.add_setter(self._top_row, "orientation", Gtk.Orientation.VERTICAL)
+        bp.add_setter(self._top_row, "homogeneous", False)
+        self.add_breakpoint(bp)
+
+    def _show_device_info(self) -> None:
+        name = str(self._client.prop("DeviceName", "OpenRCSP"))
+        anc_max = int(self._client.prop("AncMax", 0) or 0)
+        freqs = list(self._client.prop("EqFreqs", []) or eqmod.DEFAULT_FREQS)
+        freq_str = ", ".join(_fmt_freq(f) for f in freqs)
+        body = (
+            f"Model: {name}\n"
+            f"Protocol: JieLi RCSP · RFCOMM ch 1 · VID 0x05D6\n"
+            f"ANC Max Scale: {anc_max}\n"
+            f"EQ Bands ({len(freqs)}): {freq_str}"
+        )
+        dlg = Adw.AlertDialog.new("Device Info", body)
+        dlg.add_response("close", "Close")
+        dlg.set_default_response("close")
+        dlg.present(self)
+
+    def _show_about(self) -> None:
+        dlg = Adw.AlertDialog.new(
+            "About OpenRCSP",
+            "Native Linux ANC, Transparency, Battery & 10-Band Hardware EQ for JieLi RCSP earbuds.",
+        )
+        dlg.add_response("close", "Close")
+        dlg.set_default_response("close")
+        dlg.present(self)
 
     # --------------------------------------------------------------- body
 
@@ -371,88 +452,68 @@ class HocoWindow(Adw.ApplicationWindow):
         return page
 
     def _build_controls(self) -> Gtk.Widget:
-        page = Adw.PreferencesPage()
-        page.add(self._build_device_group())
-        page.add(self._build_anc_group())
-        page.add(self._build_eq_group())
-        return page
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.set_margin_top(12)
+        root.set_margin_bottom(14)
+        root.set_margin_start(14)
+        root.set_margin_end(14)
 
-    def _build_device_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup()
+        self._top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self._top_row.set_homogeneous(True)
+        self._top_row.append(self._build_device_card())
+        self._top_row.append(self._build_anc_card())
 
-        row = Adw.PreferencesRow()
-        row.set_activatable(False)
-        row.set_focusable(False)
+        root.append(self._top_row)
+        root.append(self._build_eq_card())
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
-        outer.set_margin_top(14)
-        outer.set_margin_bottom(14)
-        outer.set_margin_start(16)
-        outer.set_margin_end(16)
-        outer.set_valign(Gtk.Align.CENTER)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(root)
+        return scroll
 
-        # Left column: transparent pair of buds + L/R battery directly underneath
-        buds_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        buds_col.set_valign(Gtk.Align.CENTER)
-        buds_col.set_halign(Gtk.Align.CENTER)
+    def _build_device_card(self) -> Gtk.Widget:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.add_css_class("card")
+        card.add_css_class("hoco-card")
+        card.set_valign(Gtk.Align.FILL)
 
         svg_path = ASSETS_DIR / "earbuds-pair.svg"
         if svg_path.exists():
             pic = Gtk.Picture.new_for_file(Gio.File.new_for_path(str(svg_path)))
             pic.set_content_fit(Gtk.ContentFit.CONTAIN)
-            pic.set_size_request(152, 74)
+            pic.set_size_request(156, 68)
             pic.set_can_shrink(True)
-            buds_col.append(pic)
+            pic.set_halign(Gtk.Align.CENTER)
+            card.append(pic)
 
-        lr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        lr_row.set_halign(Gtk.Align.CENTER)
+        lr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         lr_row.set_homogeneous(True)
+        lr_row.set_hexpand(True)
 
         self._left_bar, self._left_badge = self._make_bud_meter("L --%")
         self._right_bar, self._right_badge = self._make_bud_meter("R --%")
         lr_row.append(self._left_badge["box"])
         lr_row.append(self._right_badge["box"])
-        buds_col.append(lr_row)
-        outer.append(buds_col)
+        card.append(lr_row)
 
-        # Right column: model name, transport/chipset info, live mode + case
-        info_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        info_col.set_valign(Gtk.Align.CENTER)
-        info_col.set_hexpand(True)
-
-        self._device_model_label = Gtk.Label(label="OpenRCSP", xalign=0.0)
-        self._device_model_label.add_css_class("title-3")
-        self._device_model_label.set_wrap(True)
-        info_col.append(self._device_model_label)
-
-        self._device_meta_label = Gtk.Label(
-            label="JieLi RCSP · RFCOMM ch 1 · 10-Band EQ",
-            xalign=0.0,
-        )
-        self._device_meta_label.add_css_class("dim-label")
-        self._device_meta_label.add_css_class("caption")
-        self._device_meta_label.set_wrap(True)
-        info_col.append(self._device_meta_label)
-
-        self._device_status_label = Gtk.Label(label="", xalign=0.0)
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        footer.set_halign(Gtk.Align.CENTER)
+        self._device_status_label = Gtk.Label(label="Connected · Vol 0")
+        self._device_status_label.add_css_class("dim-label")
         self._device_status_label.add_css_class("caption")
-        self._device_status_label.set_wrap(True)
-        info_col.append(self._device_status_label)
+        footer.append(self._device_status_label)
 
-        self._case_badge_label = Gtk.Label(label="", xalign=0.0)
+        self._case_badge_label = Gtk.Label(label="")
         self._case_badge_label.add_css_class("hoco-bud-pill")
-        self._case_badge_label.set_halign(Gtk.Align.START)
         self._case_badge_label.set_visible(False)
-        info_col.append(self._case_badge_label)
+        footer.append(self._case_badge_label)
 
-        outer.append(info_col)
-        row.set_child(outer)
-        group.add(row)
-        return group
+        card.append(footer)
+        return card
 
     def _make_bud_meter(self, initial_text: str):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.set_size_request(68, -1)
+        box.set_hexpand(True)
 
         bar = Gtk.LevelBar.new_for_interval(0.0, 100.0)
         bar.set_mode(Gtk.LevelBarMode.CONTINUOUS)
@@ -461,90 +522,110 @@ class HocoWindow(Adw.ApplicationWindow):
 
         lbl = Gtk.Label(label=initial_text)
         lbl.add_css_class("hoco-bud-pill")
+        lbl.set_halign(Gtk.Align.CENTER)
 
         box.append(bar)
         box.append(lbl)
         return bar, {"box": box, "label": lbl}
 
-    def _build_anc_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup(title="Noise Control")
+    def _build_anc_card(self) -> Gtk.Widget:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.add_css_class("card")
+        card.add_css_class("hoco-card")
+        card.set_valign(Gtk.Align.FILL)
 
-        # segmented Off | ANC | Transparency
-        row = Adw.ActionRow(title="Mode")
-        row.set_activatable(False)
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        box.add_css_class("linked")
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title = Gtk.Label(label="Noise Control", xalign=0.0)
+        title.add_css_class("heading")
+        title.set_hexpand(True)
+        self._anc_live_label = Gtk.Label(label="Off", xalign=1.0)
+        self._anc_live_label.add_css_class("dim-label")
+        self._anc_live_label.add_css_class("caption")
+        hdr.append(title)
+        hdr.append(self._anc_live_label)
+        card.append(hdr)
+
+        # full-width linked segmented Off | ANC | Transparency
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        mode_box.add_css_class("linked")
+        mode_box.set_homogeneous(True)
+        mode_box.set_hexpand(True)
         self._anc_buttons = {}
         first = None
         for mode, label in ANC_MODES:
             button = Gtk.ToggleButton(label=label)
+            button.add_css_class("hoco-mode-btn")
+            button.set_hexpand(True)
             if first is None:
                 first = button
             else:
                 button.set_group(first)
             button.connect("toggled", self._on_anc_mode_toggled, mode)
-            box.append(button)
+            mode_box.append(button)
             self._anc_buttons[mode] = button
-        row.add_suffix(box)
-        group.add(row)
+        card.append(mode_box)
 
-        # strength
-        self._anc_row = Adw.ActionRow(title="Strength")
-        self._anc_row.set_activatable(False)
-        strength_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        strength_box.set_valign(Gtk.Align.CENTER)
-        strength_box.set_hexpand(True)
+        # strength row
+        self._strength_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self._strength_box.set_valign(Gtk.Align.CENTER)
+        self._strength_box.set_vexpand(True)
+
+        strength_lbl = Gtk.Label(label="Strength", xalign=0.0)
         self._anc_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 16384, 1)
         self._anc_scale.set_draw_value(False)
         self._anc_scale.set_hexpand(True)
-        self._anc_scale.set_size_request(130, -1)
         self._anc_scale.connect("value-changed", self._on_anc_scale)
-        self._anc_pct_label = Gtk.Label(label="0 %", xalign=1.0)
+        self._anc_pct_label = Gtk.Label(label="0%", xalign=1.0)
         self._anc_pct_label.add_css_class("hoco-pct-readout")
         self._anc_pct_label.add_css_class("dim-label")
-        strength_box.append(self._anc_scale)
-        strength_box.append(self._anc_pct_label)
-        self._anc_row.add_suffix(strength_box)
-        group.add(self._anc_row)
-        return group
 
-    def _build_eq_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup(
-            title="Equalizer",
-            description="10 bands · drag a slider to switch to Custom",
-        )
+        self._strength_box.append(strength_lbl)
+        self._strength_box.append(self._anc_scale)
+        self._strength_box.append(self._anc_pct_label)
+        card.append(self._strength_box)
+        return card
 
-        preset_row = Adw.ActionRow(title="Preset")
-        preset_row.set_activatable(False)
-        preset_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    def _build_eq_card(self) -> Gtk.Widget:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.add_css_class("card")
+        card.add_css_class("hoco-card")
+        card.set_vexpand(True)
+
+        # single-line header
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hdr_left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hdr_left.set_hexpand(True)
+        hdr_left.set_valign(Gtk.Align.CENTER)
+
+        title = Gtk.Label(label="Equalizer", xalign=0.0)
+        title.add_css_class("heading")
+        self._eq_badge = Gtk.Label(label="10-Band")
+        self._eq_badge.add_css_class("dim-label")
+        self._eq_badge.add_css_class("caption")
+        hdr_left.append(title)
+        hdr_left.append(self._eq_badge)
+
+        preset_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         preset_controls.set_valign(Gtk.Align.CENTER)
         self._preset_drop = Gtk.DropDown.new_from_strings(PRESET_NAMES)
         self._preset_drop.connect("notify::selected", self._on_preset_selected)
         flat_button = Gtk.Button(label="Flat")
+        flat_button.add_css_class("flat")
         flat_button.set_tooltip_text("Reset all 10 bands to 0 dB")
         flat_button.connect("clicked", self._on_flat)
         preset_controls.append(self._preset_drop)
         preset_controls.append(flat_button)
-        preset_row.add_suffix(preset_controls)
-        group.add(preset_row)
 
-        curve_row = Adw.PreferencesRow()
-        curve_row.set_activatable(False)
-        curve_row.set_child(self._build_curve_area())
-        group.add(curve_row)
+        hdr.append(hdr_left)
+        hdr.append(preset_controls)
+        card.append(hdr)
 
-        bands_row = Adw.PreferencesRow()
-        bands_row.set_activatable(False)
-        bands_row.set_child(self._build_bands())
-        group.add(bands_row)
-        return group
+        card.append(self._build_curve_area())
+        card.append(self._build_bands())
+        return card
 
     def _build_curve_area(self) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.set_margin_top(8)
-        box.set_margin_bottom(6)
-        box.set_margin_start(10)
-        box.set_margin_end(10)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self._curve = Curve()
         box.append(self._curve)
         axis = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -557,20 +638,18 @@ class HocoWindow(Adw.ApplicationWindow):
         return box
 
     def _build_bands(self) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         box.set_homogeneous(True)
-        box.set_margin_top(6)
-        box.set_margin_bottom(8)
-        box.set_margin_start(6)
-        box.set_margin_end(6)
+        box.set_vexpand(True)
 
         self._band_scales: List[Gtk.Scale] = []
         self._band_labels: List[Gtk.Label] = []
         self._band_freq_labels: List[Gtk.Label] = []
 
         for _idx in range(eqmod.EQ_BANDS):
-            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             column.set_hexpand(True)
+            column.set_vexpand(True)
 
             readout = Gtk.Label(label="+0")
             readout.add_css_class("hoco-band-readout")
@@ -579,7 +658,9 @@ class HocoWindow(Adw.ApplicationWindow):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.VERTICAL, -12, 12, 1)
             scale.set_inverted(True)          # +12 dB at the top
             scale.set_draw_value(False)
-            scale.set_size_request(20, 108)
+            scale.add_mark(0, Gtk.PositionType.RIGHT, None)
+            scale.add_css_class("hoco-band-scale")
+            scale.set_size_request(20, 128)
             scale.set_hexpand(True)
             scale.set_vexpand(True)
             scale.connect("value-changed", self._on_band_changed, _idx)
@@ -608,7 +689,7 @@ class HocoWindow(Adw.ApplicationWindow):
         if self._syncing:
             return
         target = int(round(scale.get_value()))
-        self._anc_pct_label.set_text(f"{self._percent(target)} %")
+        self._anc_pct_label.set_text(f"{self._percent(target)}%")
         if self._anc_debounce:
             GLib.source_remove(self._anc_debounce)
         self._anc_debounce = GLib.timeout_add(ANC_DEBOUNCE_MS, self._send_anc_level, target)
@@ -628,12 +709,20 @@ class HocoWindow(Adw.ApplicationWindow):
 
     def _on_band_changed(self, scale: Gtk.Scale, idx: int) -> None:
         value = int(round(scale.get_value()))
-        self._band_labels[idx].set_text(f"{value:+d}")
+        lbl = self._band_labels[idx]
+        lbl.set_text(f"{value:+d}")
+        if value != 0:
+            lbl.add_css_class("hoco-band-active")
+            scale.add_css_class("hoco-band-active")
+        else:
+            lbl.remove_css_class("hoco-band-active")
+            scale.remove_css_class("hoco-band-active")
         if self._syncing:
             return
         # manual edit -> Custom slot
         self._syncing = True
         self._preset_drop.set_selected(len(PRESET_NAMES) - 1)
+        self._eq_badge.set_text("Custom")
         self._syncing = False
         self._curve.set_data(self._current_gains(), self._current_freqs())
         if self._eq_debounce:
@@ -665,11 +754,21 @@ class HocoWindow(Adw.ApplicationWindow):
         return int(round(level / anc_max * 100))
 
     def _apply_gains(self, gains: List[int]) -> None:
+        prev_sync = self._syncing
         self._syncing = True
-        for scale, label, value in zip(self._band_scales, self._band_labels, gains):
-            scale.set_value(int(value))
-            label.set_text(f"{int(value):+d}")
-        self._syncing = False
+        try:
+            for scale, label, value in zip(self._band_scales, self._band_labels, gains):
+                v = int(value)
+                scale.set_value(v)
+                label.set_text(f"{v:+d}")
+                if v != 0:
+                    label.add_css_class("hoco-band-active")
+                    scale.add_css_class("hoco-band-active")
+                else:
+                    label.remove_css_class("hoco-band-active")
+                    scale.remove_css_class("hoco-band-active")
+        finally:
+            self._syncing = prev_sync
         self._curve.set_data(list(gains), self._current_freqs())
 
     # ---------------------------------------------------------------- sync
@@ -678,15 +777,15 @@ class HocoWindow(Adw.ApplicationWindow):
         connected = self._client.connected
         self._stack.set_visible_child_name("controls" if connected else "disconnected")
         if not connected:
+            self._conn_dot.remove_css_class("connected")
             self._title_label.set_text("OpenRCSP")
-            self._battery_label.set_text("Not connected")
             return
 
+        self._conn_dot.add_css_class("connected")
         self._syncing = True
         try:
             name = str(self._client.prop("DeviceName", "RCSP Earbuds"))
             self._title_label.set_text(name)
-            self._device_model_label.set_text(name)
             battery = int(self._client.prop("Battery", 0) or 0)
             charging = bool(self._client.prop("Charging", False))
             l_pct = int(self._client.prop("LeftBattery", 0) or 0)
@@ -697,20 +796,11 @@ class HocoWindow(Adw.ApplicationWindow):
             c_chg = bool(self._client.prop("CaseCharging", False))
 
             if l_pct > 0 or r_pct > 0:
-                parts = []
-                if l_pct > 0 or l_chg:
-                    parts.append(f"L {l_pct}%{' ⚡' if l_chg else ''}")
-                if r_pct > 0 or r_chg:
-                    parts.append(f"R {r_pct}%{' ⚡' if r_chg else ''}")
-                if c_pct > 0 or c_chg:
-                    parts.append(f"Case {c_pct}%{' ⚡' if c_chg else ''}")
-                self._battery_label.set_text(" · ".join(parts))
                 self._left_bar.set_value(float(l_pct))
                 self._left_badge["label"].set_text(f"L {l_pct}%{' ⚡' if l_chg else ''}")
                 self._right_bar.set_value(float(r_pct))
                 self._right_badge["label"].set_text(f"R {r_pct}%{' ⚡' if r_chg else ''}")
             else:
-                self._battery_label.set_text(f"{battery}%{' ⚡' if charging else ''}")
                 self._left_bar.set_value(float(battery))
                 self._left_badge["label"].set_text(f"L {battery}%{' ⚡' if charging else ''}")
                 self._right_bar.set_value(float(battery))
@@ -727,25 +817,33 @@ class HocoWindow(Adw.ApplicationWindow):
             level = int(self._client.prop("AncLevel", 0) or 0)
             vol = int(self._client.prop("Volume", 0) or 0)
             preset = int(self._client.prop("EqPreset", 0) or 0)
+
+            self._device_status_label.set_text(f"Connected · Vol {vol}")
+
             mode_name = dict(ANC_MODES).get(mode, "Off")
-            preset_name = PRESET_NAMES[preset] if 0 <= preset < len(PRESET_NAMES) else "Custom"
-            self._device_status_label.set_text(
-                f"{mode_name}{f' {self._percent(level)}%' if anc_max > 0 and mode != 0 else ''}"
-                f" · EQ: {preset_name} · Vol: {vol}"
+            usable = anc_max > 0 and mode != 0
+            self._anc_live_label.set_text(
+                f"{mode_name} · {self._percent(level)}%" if usable else mode_name
             )
 
-            button = self._anc_buttons.get(mode)
-            if button is not None:
-                button.set_active(True)
+            for m_id, btn in self._anc_buttons.items():
+                if m_id == mode:
+                    btn.set_active(True)
+                    btn.add_css_class("hoco-mode-active")
+                else:
+                    btn.remove_css_class("hoco-mode-active")
 
             self._anc_scale.set_range(0, max(anc_max, 1))
             self._anc_scale.set_value(min(level, max(anc_max, 1)))
-            self._anc_scale.set_sensitive(anc_max > 0 and mode != 0)
-            self._anc_pct_label.set_text(f"{self._percent(level)} %")
+            self._anc_scale.set_sensitive(usable)
+            self._anc_pct_label.set_text(f"{self._percent(level)}%")
+            if usable:
+                self._strength_box.remove_css_class("hoco-dimmed")
+            else:
+                self._strength_box.add_css_class("hoco-dimmed")
 
             freqs = list(self._client.prop("EqFreqs", []) or eqmod.DEFAULT_FREQS)
             gains = list(self._client.prop("EqGains", []) or [0] * eqmod.EQ_BANDS)
-            preset = int(self._client.prop("EqPreset", 0) or 0)
 
             if 0 < preset < len(PRESET_NAMES) - 1 and all(int(g) == 0 for g in gains):
                 gains = eqmod.preset_gains(preset)
@@ -755,6 +853,7 @@ class HocoWindow(Adw.ApplicationWindow):
             for label, hz in zip(self._band_freq_labels, freqs):
                 label.set_text(_fmt_freq(hz))
 
+            self._eq_badge.set_text("Custom" if preset == len(PRESET_NAMES) - 1 else "10-Band")
             if 0 <= preset < len(PRESET_NAMES):
                 self._preset_drop.set_selected(preset)
         finally:
@@ -797,7 +896,9 @@ class HocoApp(Adw.Application):
         print(f"smoke: anc buttons={len(w._anc_buttons)} scale_range="
               f"{w._anc_scale.get_adjustment().get_lower():.0f}.."
               f"{w._anc_scale.get_adjustment().get_upper():.0f}")
-        print(f"smoke: title={w._title_label.get_text()!r} battery={w._battery_label.get_text()!r}")
+        bat_str = (f"{w._left_badge['label'].get_text()} · {w._right_badge['label'].get_text()}"
+                   if conn else "Not connected")
+        print(f"smoke: title={w._title_label.get_text()!r} battery={bat_str!r}")
         # exercise the handlers without touching hardware
         w._apply_gains([3, -2, 1, 0, 4, -4, 2, 0, 6, -6])
         print(f"smoke: curve points={len(eqmod.curve_db(w._current_gains()))}")
