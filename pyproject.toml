@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openrcsp"
-version = "1.0.0"
+version = "1.1.0"
 description = "OpenRCSP — Native Linux ANC, Transparency, Battery & 10-Band Hardware EQ for JieLi RCSP Earbuds"
 readme = "README.md"
 requires-python = ">=3.10"
