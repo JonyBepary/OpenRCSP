@@ -32,7 +32,23 @@ Native Linux control for **JieLi RCSP** Bluetooth earbuds (ANC, Transparency, St
 
 ## Quick Install
 
-### Ubuntu / Native Linux
+### One-Command Installer (Ubuntu, Fedora, Arch, openSUSE)
+
+Detects your distro package manager, installs GTK4 / Libadwaita bindings, sets up the Python virtual environment + D-Bus daemon, and enables the GNOME Shell 45–49 Quick Settings extension (skipping it cleanly on non-GNOME desktops):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JonyBepary/OpenRCSP/main/install.sh | bash
+```
+
+Preview without making changes or uninstall cleanly:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JonyBepary/OpenRCSP/main/install.sh | bash -s -- --dry-run
+~/.local/share/openrcsp/install.sh --uninstall
+```
+
+<details>
+<summary>Manual install (Ubuntu / Debian)</summary>
 
 1. Install GTK4 / Libadwaita Python bindings (Ubuntu 24.04+):
 
@@ -45,11 +61,12 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1
 ```bash
 git clone --recurse-submodules https://github.com/JonyBepary/OpenRCSP.git
 cd OpenRCSP
-python3 -m venv .venv && ./.venv/bin/pip install dbus-next
-./scripts/install.sh --install
+./install.sh
 ```
 
 *(Alternatively, download the GNOME Shell extension zip directly from the [v1.0.0 Release](https://github.com/JonyBepary/OpenRCSP/releases/tag/v1.0.0).)*
+
+</details>
 
 ### Flatpak *(Flathub pending)*
 

@@ -18,12 +18,14 @@ ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
 DO_START=1
 DO_UNINSTALL=0
+SKIP_EXT=0
 for arg in "$@"; do
     case "$arg" in
-        --install)    DO_START=1 ;;
-        --no-start)   DO_START=0 ;;
-        --uninstall)  DO_UNINSTALL=1 ;;
-        -h|--help)    sed -n '2,8p' "$0"; exit 0 ;;
+        --install)        DO_START=1 ;;
+        --no-start)       DO_START=0 ;;
+        --uninstall)      DO_UNINSTALL=1 ;;
+        --skip-extension) SKIP_EXT=1 ;;
+        -h|--help)        sed -n '2,8p' "$0"; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -87,9 +89,13 @@ import openrcsp_sdk.protocol, openrcsp_sdk.eq, openrcsp.daemon  # noqa: F401
 print("    openrcsp + openrcsp_sdk imports OK")
 PY
 
-say "installing GNOME extension -> $EXT_DIR/$UUID"
-mkdir -p "$EXT_DIR"
-ln -sfn "$ROOT/gnome-extension/$UUID" "$EXT_DIR/$UUID"
+if [ "$SKIP_EXT" -eq 0 ]; then
+    say "installing GNOME extension -> $EXT_DIR/$UUID"
+    mkdir -p "$EXT_DIR"
+    ln -sfn "$ROOT/gnome-extension/$UUID" "$EXT_DIR/$UUID"
+else
+    say "skipping GNOME extension (--skip-extension)"
+fi
 
 say "installing systemd user unit -> $UNIT_DIR/openrcsp.service"
 mkdir -p "$UNIT_DIR"
@@ -134,11 +140,13 @@ if [ "$DO_START" -eq 1 ]; then
     systemctl --user enable openrcsp.service
     systemctl --user restart openrcsp.service || warn "service failed to start (see: journalctl --user -u openrcsp -n 50)"
     sleep 1
-    if gnome-extensions list 2>/dev/null | grep -qx "$UUID"; then
-        say "enabling extension $UUID"
-        gnome-extensions enable "$UUID" || warn "could not enable the extension"
-    else
-        warn "GNOME Shell does not see $UUID yet; run: gnome-extensions enable $UUID"
+    if [ "$SKIP_EXT" -eq 0 ]; then
+        if gnome-extensions list 2>/dev/null | grep -qx "$UUID"; then
+            say "enabling extension $UUID"
+            gnome-extensions enable "$UUID" || warn "could not enable the extension"
+        else
+            warn "GNOME Shell does not see $UUID yet; run: gnome-extensions enable $UUID"
+        fi
     fi
 fi
 

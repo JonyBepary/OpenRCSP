@@ -44,6 +44,11 @@ jobs:
             kill $DPID
           '
 
+      - name: Check shell scripts
+        run: |
+          bash -n install.sh scripts/*.sh
+          shellcheck -x install.sh scripts/*.sh
+
       - name: Validate AppStream metainfo
         run: |
           appstreamcli validate --no-net packaging/flatpak/io.github.jonybepary.OpenRCSP.metainfo.xml
