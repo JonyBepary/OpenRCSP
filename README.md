@@ -12,13 +12,11 @@
 
 Native Linux control for **JieLi RCSP** Bluetooth earbuds (ANC, Transparency, Strength, Battery, and 10-band persistent hardware EQ) — pure-Python backend over kernel `BTPROTO_RFCOMM` + `RcspAuth` (E1 / SAFER+), a **GTK4 / Libadwaita** companion app, and a **GNOME Shell 45–49** Quick Settings extension.
 
-<!-- Uncomment once docs/assets/quick-settings.png and docs/assets/eq-window.png are captured:
 ## Screenshots
 
 | GNOME Quick Settings | GTK4 / Libadwaita Companion App |
 | :---: | :---: |
-| ![Quick Settings](docs/assets/quick-settings.png) | ![Equalizer Window](docs/assets/eq-window.png) |
--->
+| <img src="docs/assets/quick-settings.png" alt="Quick Settings ANC Slider" width="360" /> | <img src="docs/assets/eq-window.png" alt="OpenRCSP Equalizer Window" width="420" /> |
 
 ---
 
