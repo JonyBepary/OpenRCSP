@@ -24,7 +24,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from openrcsp_sdk import eq as eqmod  # noqa: E402
 
@@ -82,6 +82,8 @@ CSS = b"""
 }
 .hoco-mode-btn {
     font-weight: 600;
+    padding: 6px 10px;
+    min-width: 0;
 }
 .hoco-mode-btn.hoco-mode-active {
     background-color: @accent_bg_color;
@@ -229,7 +231,8 @@ class Curve(Gtk.DrawingArea):
         super().__init__()
         self._gains: List[int] = [0] * eqmod.EQ_BANDS
         self._freqs: List[int] = list(eqmod.DEFAULT_FREQS)
-        self.set_content_height(114)
+        self.set_content_width(0)
+        self.set_content_height(115)
         self.set_hexpand(True)
         self.add_css_class("hoco-curve")
         self.set_draw_func(self._draw)
@@ -335,8 +338,8 @@ class HocoWindow(Adw.ApplicationWindow):
         self._anc_debounce = 0
         self._eq_debounce = 0
 
-        self.set_default_size(780, 620)
-        self.set_size_request(520, 520)
+        self.set_default_size(820, 620)
+        self.set_size_request(360, 480)
         self.set_title("OpenRCSP")
         self.set_icon_name("io.github.jonybepary.OpenRCSP")
 
@@ -358,6 +361,7 @@ class HocoWindow(Adw.ApplicationWindow):
 
         self._title_label = Gtk.Label(label="OpenRCSP")
         self._title_label.add_css_class("title-4")
+        self._title_label.set_ellipsize(Pango.EllipsizeMode.END)
 
         title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         title_box.set_valign(Gtk.Align.CENTER)
@@ -395,10 +399,9 @@ class HocoWindow(Adw.ApplicationWindow):
         self.set_content(self._toolbar)
 
     def _install_breakpoint(self) -> None:
-        cond = Adw.BreakpointCondition.parse("max-width: 660sp")
+        cond = Adw.BreakpointCondition.parse("max-width: 680sp")
         bp = Adw.Breakpoint.new(cond)
         bp.add_setter(self._top_row, "orientation", Gtk.Orientation.VERTICAL)
-        bp.add_setter(self._top_row, "homogeneous", False)
         self.add_breakpoint(bp)
 
     def _show_device_info(self) -> None:
@@ -459,34 +462,41 @@ class HocoWindow(Adw.ApplicationWindow):
         root.set_margin_end(14)
 
         self._top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        self._top_row.set_homogeneous(True)
+        self._top_row.set_homogeneous(False)
         self._top_row.append(self._build_device_card())
         self._top_row.append(self._build_anc_card())
 
         root.append(self._top_row)
         root.append(self._build_eq_card())
 
+        clamp = Adw.Clamp()
+        clamp.set_maximum_size(960)
+        clamp.set_tightening_threshold(680)
+        clamp.set_child(root)
+
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_child(root)
+        scroll.set_propagate_natural_height(False)
+        scroll.set_child(clamp)
         return scroll
 
     def _build_device_card(self) -> Gtk.Widget:
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         card.add_css_class("card")
         card.add_css_class("hoco-card")
+        card.set_hexpand(True)
         card.set_valign(Gtk.Align.FILL)
 
         svg_path = ASSETS_DIR / "earbuds-pair.svg"
         if svg_path.exists():
             pic = Gtk.Picture.new_for_file(Gio.File.new_for_path(str(svg_path)))
             pic.set_content_fit(Gtk.ContentFit.CONTAIN)
-            pic.set_size_request(156, 68)
+            pic.set_size_request(112, 54)
             pic.set_can_shrink(True)
             pic.set_halign(Gtk.Align.CENTER)
             card.append(pic)
 
-        lr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        lr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         lr_row.set_homogeneous(True)
         lr_row.set_hexpand(True)
 
@@ -501,6 +511,7 @@ class HocoWindow(Adw.ApplicationWindow):
         self._device_status_label = Gtk.Label(label="Connected · Vol 0")
         self._device_status_label.add_css_class("dim-label")
         self._device_status_label.add_css_class("caption")
+        self._device_status_label.set_ellipsize(Pango.EllipsizeMode.END)
         footer.append(self._device_status_label)
 
         self._case_badge_label = Gtk.Label(label="")
@@ -532,6 +543,7 @@ class HocoWindow(Adw.ApplicationWindow):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         card.add_css_class("card")
         card.add_css_class("hoco-card")
+        card.set_hexpand(True)
         card.set_valign(Gtk.Align.FILL)
 
         hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -541,14 +553,15 @@ class HocoWindow(Adw.ApplicationWindow):
         self._anc_live_label = Gtk.Label(label="Off", xalign=1.0)
         self._anc_live_label.add_css_class("dim-label")
         self._anc_live_label.add_css_class("caption")
+        self._anc_live_label.set_ellipsize(Pango.EllipsizeMode.END)
         hdr.append(title)
         hdr.append(self._anc_live_label)
         card.append(hdr)
 
-        # full-width linked segmented Off | ANC | Transparency
+        # full-width linked segmented Off | ANC | Transparency (natural sizing)
         mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         mode_box.add_css_class("linked")
-        mode_box.set_homogeneous(True)
+        mode_box.set_homogeneous(False)
         mode_box.set_hexpand(True)
         self._anc_buttons = {}
         first = None
@@ -658,9 +671,8 @@ class HocoWindow(Adw.ApplicationWindow):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.VERTICAL, -12, 12, 1)
             scale.set_inverted(True)          # +12 dB at the top
             scale.set_draw_value(False)
-            scale.add_mark(0, Gtk.PositionType.RIGHT, None)
             scale.add_css_class("hoco-band-scale")
-            scale.set_size_request(20, 128)
+            scale.set_size_request(-1, 124)
             scale.set_hexpand(True)
             scale.set_vexpand(True)
             scale.connect("value-changed", self._on_band_changed, _idx)
@@ -676,7 +688,12 @@ class HocoWindow(Adw.ApplicationWindow):
             self._band_labels.append(readout)
             self._band_freq_labels.append(freq_label)
 
-        return box
+        bands_scroll = Gtk.ScrolledWindow()
+        bands_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        bands_scroll.set_propagate_natural_height(True)
+        bands_scroll.set_vexpand(True)
+        bands_scroll.set_child(box)
+        return bands_scroll
 
     # ------------------------------------------------------------- handlers
 
@@ -899,6 +916,9 @@ class HocoApp(Adw.Application):
         bat_str = (f"{w._left_badge['label'].get_text()} · {w._right_badge['label'].get_text()}"
                    if conn else "Not connected")
         print(f"smoke: title={w._title_label.get_text()!r} battery={bat_str!r}")
+        min_w, nat_w, _, _ = w._stack.measure(Gtk.Orientation.HORIZONTAL, -1)
+        print(f"smoke: min_width={min_w} nat_width={nat_w}")
+        assert min_w < 450, f"root min_width={min_w} >= 450 (breaks Adw.Breakpoint at 680sp)"
         # exercise the handlers without touching hardware
         w._apply_gains([3, -2, 1, 0, 4, -4, 2, 0, 6, -6])
         print(f"smoke: curve points={len(eqmod.curve_db(w._current_gains()))}")
