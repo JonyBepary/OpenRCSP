@@ -7,9 +7,12 @@ No hardware, BlueZ or D-Bus required.
 
 from __future__ import annotations
 
+import asyncio
 import struct
 import unittest
+from unittest import mock
 
+from openrcsp_sdk import qcy_jl_new as Q
 from openrcsp_sdk import state as S
 from openrcsp_sdk.protocol import (
     ATTR_BATTERY,
@@ -17,11 +20,17 @@ from openrcsp_sdk.protocol import (
     ATTR_EQ,
     ATTR_EQ_PRESET,
     ATTR_VOLUME,
+    CMD_CUSTOM,
     CMD_GET_SYS_INFO,
+    CMD_GET_TARGET_INFO,
     CMD_NOTIFY_ADV_INFO,
     CMD_UPDATE_SYS_INFO,
+    LTV_NAME,
+    LTV_PROTOCOL_VERSION,
+    LTV_VID_AND_PID,
     Attr,
     EqValue,
+    Frame,
     FrameDecoder,
     VoiceMode,
     decode_attrs,
@@ -320,6 +329,138 @@ class DiscoveryTests(unittest.TestCase):
             }
         }
         self.assertIsNone(select_rcsp_device(objects))
+
+
+@unittest.skipUnless(_have_dbus(), "needs dbus-next or dbus-fast")
+class DialectAuthAttachTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unauthenticated_qcy_dialect_attaches_and_controls(self) -> None:
+        from openrcsp.daemon import HocoService, SimulatedSppClient
+
+        class _UnauthQcyClient(SimulatedSppClient):
+            def __init__(self, *args, **kwargs) -> None:
+                super().__init__(*args, **kwargs)
+                self._qcy_anc = bytes.fromhex("010302")
+                self._qcy_eq = Q.QCY_N20_PRO_PRESETS["default"].encode()
+                self._qcy_vol = 5
+
+            async def connect(self, timeout: float = 10.0) -> None:
+                await super().connect(timeout=timeout)
+                self.authenticated = False
+
+            async def request(self, opcode: int, payload: bytes = b"",
+                              timeout: float = 2.0) -> Frame:
+                await asyncio.sleep(0.01)
+                sn = self._next_sn()
+
+                def rsp(body: bytes, status: int = 0) -> Frame:
+                    return Frame(opcode=opcode, is_command=False, has_response=False,
+                                 status=status, sn=sn, payload=body)
+
+                if opcode == CMD_GET_TARGET_INFO:
+                    ltv = (
+                        Attr(LTV_PROTOCOL_VERSION, b"\x20").encode()
+                        + Attr(LTV_VID_AND_PID, bytes.fromhex("1c528079")).encode()
+                        + Attr(LTV_NAME, b"QCY MeloBuds N20 Pro").encode()
+                    )
+                    return rsp(ltv)
+
+                if opcode == CMD_CUSTOM:
+                    if len(payload) >= 3 and payload[:2] == b"\xfe\x01":
+                        cid = payload[2]
+                        if cid == Q.QCY_CMD_BATTERY:
+                            return rsp(bytes([cid, 3]) + bytes.fromhex("645a00"))
+                        if cid == Q.QCY_CMD_ANC:
+                            return rsp(bytes([cid, len(self._qcy_anc)]) + self._qcy_anc)
+                        if cid == Q.QCY_CMD_EQ_V2:
+                            return rsp(bytes([cid, len(self._qcy_eq)]) + self._qcy_eq)
+                        if cid == Q.QCY_CMD_TONE_VOLUME:
+                            return rsp(bytes([cid, 2, self._qcy_vol, 8]))
+                        return rsp(b"")
+                    cid, params = Q.decode_item(payload)
+                    if cid == Q.QCY_CMD_ANC:
+                        self._qcy_anc = params
+                    elif cid == Q.QCY_CMD_EQ_V2:
+                        self._qcy_eq = params
+                    elif cid == Q.QCY_CMD_TONE_VOLUME and params:
+                        self._qcy_vol = params[0]
+                    return rsp(b"")
+
+                return rsp(b"")
+
+        svc = HocoService("00:11:22:33:44:55", simulate=True)
+        svc._client = _UnauthQcyClient(
+            "00:11:22:33:44:55",
+            on_push=svc._handle_push,
+            on_disconnect=svc._handle_disconnect,
+        )
+        try:
+            await svc.attach()
+            self.assertEqual(svc._dialect.name, "qcy-jl-new")
+            self.assertFalse(svc._dialect.capabilities.requires_rcsp_auth)
+            self.assertTrue(svc._state.connected)
+            self.assertEqual(svc._state.device_name, "QCY MeloBuds N20 Pro")
+            self.assertEqual(svc._state.left_battery, 100)
+            self.assertEqual(svc._state.right_battery, 90)
+            self.assertEqual(svc._state.anc_mode, 1)
+            self.assertEqual(svc._state.anc_level, 2)
+            self.assertEqual(svc._state.anc_max, 2)
+            self.assertEqual(svc._state.eq_preset, 0)
+            self.assertEqual(svc._state.volume, 5)
+
+            await svc.do_set_anc(2, 4)
+            self.assertEqual(svc._state.anc_mode, 2)
+            await svc.do_set_eq_preset(2)
+            self.assertEqual(svc._state.eq_preset, 2)
+            await svc.do_set_eq_gains([1, 0, -1, 0, 2, 0, 0, 0, 0, 3])
+            self.assertEqual(svc._state.eq_preset, 9)
+            await svc.do_set_volume(6)
+            self.assertEqual(svc._state.volume, 6)
+        finally:
+            await svc.detach()
+
+    async def test_unauthenticated_default_dialect_rejected(self) -> None:
+        from openrcsp.daemon import HocoService, SimulatedSppClient
+
+        class _UnauthHocoClient(SimulatedSppClient):
+            async def connect(self, timeout: float = 10.0) -> None:
+                await super().connect(timeout=timeout)
+                self.authenticated = False
+
+        svc = HocoService("00:11:22:33:44:55", simulate=True)
+        svc._client = _UnauthHocoClient(
+            "00:11:22:33:44:55",
+            on_push=svc._handle_push,
+            on_disconnect=svc._handle_disconnect,
+        )
+        with self.assertRaises(ConnectionError):
+            await svc.attach()
+        self.assertFalse(svc._state.connected)
+        self.assertFalse(svc._client.connected)
+
+    async def test_async_spp_connect_falls_back_to_clean_socket_on_auth_error(self) -> None:
+        from openrcsp.daemon import AsyncSppClient
+
+        loop = asyncio.get_running_loop()
+        s1 = mock.MagicMock()
+        s1.fileno.return_value = 98
+        s2 = mock.MagicMock()
+        s2.fileno.return_value = 99
+
+        client = AsyncSppClient("00:11:22:33:44:55")
+        with (
+            mock.patch.object(client, "_open_rfcomm_socket", new=mock.AsyncMock(side_effect=[s1, s2])),
+            mock.patch.object(client, "_authenticate", side_effect=ConnectionError("no RcspAuth answer")),
+            mock.patch.object(loop, "add_reader") as add_reader_mock,
+            mock.patch.object(loop, "remove_reader"),
+        ):
+            await client.connect()
+            s1.close.assert_called_once()
+            s2.setblocking.assert_called_once_with(False)
+            add_reader_mock.assert_called_once_with(99, client._on_readable)
+            self.assertIs(client._sock, s2)
+            self.assertFalse(client.authenticated)
+            self.assertTrue(client.connected)
+            client._sock = None
 
 
 if __name__ == "__main__":
