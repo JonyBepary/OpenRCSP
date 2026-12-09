@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SDK: `state.state_changes_for_function()` (namespace dispatch),
   `state.settings_changes()` (0x33), music refresh request, and `Attrs`
   coverage for the new fields.
+- SDK: submodule bumped to **v1.1.0** (vendor reference tables, device-driven
+  OTA model with firmware writing disabled, RTC alarms, PublicSettings,
+  music/ID3, file-transfer family, attribute parity, namespace-aware state).
 
 ### Changed
 - SDK: opcode names are now vendor-canonical (`CMD_DISCONNECT_CLASSIC_BLUETOOTH`,
