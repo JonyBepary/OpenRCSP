@@ -184,7 +184,7 @@ class Curve(Gtk.DrawingArea):
         super().__init__()
         self._gains: List[int] = [0] * eqmod.EQ_BANDS
         self._freqs: List[int] = list(eqmod.DEFAULT_FREQS)
-        self.set_content_height(126)
+        self.set_content_height(108)
         self.set_hexpand(True)
         self.add_css_class("hoco-curve")
         self.set_draw_func(self._draw)
@@ -276,9 +276,10 @@ class HocoWindow(Adw.ApplicationWindow):
         self._anc_debounce = 0
         self._eq_debounce = 0
 
-        self.set_default_size(680, 680)
-        self.set_size_request(540, 560)
+        self.set_default_size(640, 740)
+        self.set_size_request(360, 420)
         self.set_title("OpenRCSP")
+        self.set_icon_name("io.github.jonybepary.OpenRCSP")
 
         self._build_header()
         self._build_body()
@@ -382,10 +383,11 @@ class HocoWindow(Adw.ApplicationWindow):
         self._anc_row = Adw.ActionRow(title="Strength")
         strength_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         strength_box.set_valign(Gtk.Align.CENTER)
+        strength_box.set_hexpand(True)
         self._anc_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 16384, 1)
         self._anc_scale.set_draw_value(False)
         self._anc_scale.set_hexpand(True)
-        self._anc_scale.set_size_request(220, -1)
+        self._anc_scale.set_size_request(130, -1)
         self._anc_scale.connect("value-changed", self._on_anc_scale)
         self._anc_pct_label = Gtk.Label(label="0 %", xalign=1.0)
         self._anc_pct_label.add_css_class("hoco-pct-readout")
@@ -426,10 +428,10 @@ class HocoWindow(Adw.ApplicationWindow):
 
     def _build_curve_area(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.set_margin_top(10)
-        box.set_margin_bottom(8)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
+        box.set_margin_top(8)
+        box.set_margin_bottom(6)
+        box.set_margin_start(10)
+        box.set_margin_end(10)
         self._curve = Curve()
         box.append(self._curve)
         axis = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -442,12 +444,12 @@ class HocoWindow(Adw.ApplicationWindow):
         return box
 
     def _build_bands(self) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         box.set_homogeneous(True)
-        box.set_margin_top(8)
+        box.set_margin_top(6)
         box.set_margin_bottom(8)
-        box.set_margin_start(8)
-        box.set_margin_end(8)
+        box.set_margin_start(6)
+        box.set_margin_end(6)
 
         self._band_scales: List[Gtk.Scale] = []
         self._band_labels: List[Gtk.Label] = []
@@ -464,8 +466,9 @@ class HocoWindow(Adw.ApplicationWindow):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.VERTICAL, -12, 12, 1)
             scale.set_inverted(True)          # +12 dB at the top
             scale.set_draw_value(False)
-            scale.set_size_request(24, 124)
+            scale.set_size_request(20, 120)
             scale.set_hexpand(True)
+            scale.set_vexpand(True)
             scale.connect("value-changed", self._on_band_changed, _idx)
             column.append(scale)
 
